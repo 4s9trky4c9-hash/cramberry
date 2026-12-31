@@ -36,7 +36,7 @@ suite(__filename, async ({ browser, url, extra, step }) => {
       window.confirm = () => true;
     }` });
     const dev = { d, name, open: async () => {
-      const t = await d.tab(); await t.goto(url + '#/sync'); Object.assign(dev, t);
+      const t = await d.tab(); await t.goto(url + '#/settings'); Object.assign(dev, t);
       await t.evaluate(async () => { for (const [k, f] of [['S', 'store'], ['Y', 'sync'], ['B', 'backup'], ['F', 'format']]) window[k] = await import(`/app/${f}.js`); });
       await dev.until(() => document.querySelector('section'));
     }, until: async (fn, arg) => { for (let i = 0; i < 100; i++) { if (await dev.evaluate(fn, arg)) return; await wait(50); } throw new Error('Waited too long for ' + fn + ' ' + arg + '. Screen: ' + await dev.evaluate(() => document.body.innerText)); },
@@ -68,8 +68,8 @@ suite(__filename, async ({ browser, url, extra, step }) => {
   step('warns that a forgotten passphrase cannot be recovered, and needs the tick');
 
   await A.evaluate(async () => {
-    const image = await S.addMedia('image/png', new Uint8Array([137, 80, 78, 71, 1, 2, 3]).buffer);
-    await S.save([{ type: 'deck', ref: 'd1', set: { name: 'SECRETDECK' } }, { type: 'item', ref: 'i1', set: { deck: 'd1', layout: 'both', fields: { front: { text: 'SECRETFRONT', image }, back: { text: 'ñ back' } } } }]);
+    const image = await S.addMedia('image/png', new TextEncoder().encode('LEAK-IMAGE-7f3e91c0d5a84b26').buffer);
+    await S.save([{ type: 'deck', ref: 'd1', set: { name: 'SECRETDECK-c41d8e07b9a2' } }, { type: 'item', ref: 'i1', set: { deck: 'd1', layout: 'both', fields: { front: { text: 'SECRETFRONT-5be2097af164', image }, back: { text: 'ñ SECRETBACK-e80c36d2f715' } } } }]);
   });
   await A.tap('Sync now'); await A.see('sent 2 changes, moved 1 picture or sound.'); await shot(A, 'connected');
   await connect(B, 'github_pat_two'); await B.see('Enter your passphrase');
@@ -77,7 +77,7 @@ suite(__filename, async ({ browser, url, extra, step }) => {
   await B.fill('Passphrase', pass.normalize('NFD')); await B.tap('Connect'); await B.see('Waiting to send');
   await B.tap('Sync now'); await B.see('Received 2 changes'); assert.deepEqual(await state(A), await state(B)); await shot(B, 'desk');
   step('a second device with its own key: wrong passphrase refused, right one brings everything');
-  for (const [k, f] of gh.files) for (const w of ['SECRET', 'back', 'flashcards', 'github_pat', 'image/png', 'horse', 'PNG', 'grade']) assert(!f.data.includes(w) && !k.includes(w), `${w} readable in ${k}`);
+  for (const [k, f] of gh.files) for (const w of ['LEAK-IMAGE-7f3e91c0d5a84b26', 'SECRETDECK-c41d8e07b9a2', 'SECRETFRONT-5be2097af164', 'SECRETBACK-e80c36d2f715', 'github_pat', 'image/png', 'correct horse']) assert(!f.data.includes(w) && !k.includes(w), `${w} readable in ${k}`);
   step('nothing readable in the synced files');
 
   // Offline on both, batches, lost replies
@@ -122,7 +122,7 @@ suite(__filename, async ({ browser, url, extra, step }) => {
   // Backup
   const text = await A.evaluate(async () => (await B.exportBackup()).text());
   assert(!text.includes('github_pat') && !text.includes('horse')); const E = await device(), load = t => E.evaluate(t => B.importBackup(t), t);
-  for (const [t, why] of [['hello', /not a Cramberry/], ['{"format":"cramberry-backup","version":1,"events":[],"media":[]}', /not a Cramberry/], [text.replace('SECRETDECK', 'SECRETDUCK'), /damaged/], [text.replace('"data":"iVBO', '"data":"iVBP'), /damaged/], [text.slice(0, -5), /damaged/], [text.replace('"version":1', '"version":2'), /newer version/]]) await assert.rejects(load(t), why);
+  for (const [t, why] of [['hello', /not a Cramberry/], ['{"format":"cramberry-backup","version":1,"events":[],"media":[]}', /not a Cramberry/], [text.replace('SECRETDECK-c41d8e07b9a2', 'SECRETDUCK-c'), /damaged/], [text.replace('"data":"TEVB', '"data":"TEVC'), /damaged/], [text.slice(0, -5), /damaged/], [text.replace('"version":1', '"version":2'), /newer version/]]) await assert.rejects(load(t), why);
   assert.equal((await state(E)).log.length + (await state(E)).media.length, 0);
   await load(text); assert.deepEqual(await state(E), await state(A)); assert.deepEqual(await load(text), { changes: 0, files: 0 });
   step('backup restores everything exactly, including the Trash and history; damaged files change nothing');

@@ -25,6 +25,8 @@ async function github(route) {
   }
   reply(404, { message: 'Not Found' });
 }
+// Long, unique markers: scrambled data cannot contain them by chance, as it once did the letters "Mac".
+const LEAK = { answer: 'LEAK-ANSWER-3d9f61b7c2e84a05', kind: 'LEAK-KIND-8a41f7c3' }; // a device name has at most 20 characters
 (async () => {
   await new Promise(r => server.listen(0, r));
   const url = `http://localhost:${server.address().port}/cramberry/`, browser = await chromium.launch(), errors = [], strays = [];
@@ -80,8 +82,9 @@ async function github(route) {
   await B.getByLabel('Passphrase', { exact: true }).fill(pass.normalize('NFD')); await tap(B, 'Connect'); await B.getByRole('button', { name: 'Sync now' }).waitFor(); await sync(B);
   assert.equal((await revs(B)).length, 0); assert(await B.locator('.flash img').evaluate(i => i.decode().then(() => i.naturalWidth > 0)));
   step('second device: wrong passphrase refused, right one brings card, picture and sound');
-  await B.getByLabel('Answer text').fill('SECRETANSWER'); await tap(B, 'Save change'); await sync(B); await sync(A);
-  await go(A, 'Card'); await tap(A, 'Show answer'); await A.locator('.flash').getByText('SECRETANSWER').waitFor(); await A.getByText('Older versions, kept').waitFor();
+  const setKind = k => B.evaluate(async k => (await import('./store.js')).set('kind', k), k); await setKind(LEAK.kind); // one change carries a marked device name
+  await B.getByLabel('Answer text').fill(LEAK.answer); await tap(B, 'Save change'); await B.getByText('Older versions, kept').waitFor(); await setKind('Mac'); await sync(B); await sync(A);
+  await go(A, 'Card'); await tap(A, 'Show answer'); await A.locator('.flash').getByText(LEAK.answer).waitFor(); await A.getByText('Older versions, kept').waitFor();
   step('an edit reaches the other device and the old version is kept');
 
   await net(A, true); await net(B, true);
@@ -95,7 +98,8 @@ async function github(route) {
   assert.equal(ra.length, 4); assert.deepEqual(ra, rb); assert(ra.every(r => /made offline/.test(r) && /✓ synced/.test(r)));
   step('conflict: all 4 offline reviews kept on both devices, one batch file each'); if (shots) { await go(A, 'Card'); await A.screenshot({ path: shots + '/card.png', fullPage: true }); await B.screenshot({ path: shots + '/desk.png', fullPage: true }); }
   const n = gh.files.size; await sync(A); assert.equal(gh.files.size, n); step('a sync with nothing new uploads nothing');
-  for (const [k, f] of gh.files) for (const w of ['SECRETANSWER', 'chord', 'iPhone', 'Mac', 'github_pat', 'image/png', 'horse']) assert(!f.data.includes(w) && !k.includes(w), `${w} readable in ${k}`);
+  const plain = await A.evaluate(async () => (await import('./store.js')).exportText()); for (const w of Object.values(LEAK)) assert(plain.includes(w), w + ' was never sent, so this would prove nothing');
+  for (const [k, f] of gh.files) for (const w of [...Object.values(LEAK), 'Which chord is this?', 'github_pat', 'image/png', 'correct horse']) assert(!f.data.includes(w) && !k.includes(w), `${w} readable in ${k}`);
   step('nothing readable in the synced files');
 
   await go(A, 'Checklist'); await A.getByRole('group', { name: 'Opens with the internet off' }).getByRole('button', { name: 'Pass' }).click(); await A.getByLabel('Note: Opens with the internet off').fill('fine'); await A.getByLabel('Note: Opens with the internet off').blur(); await A.waitForTimeout(200);

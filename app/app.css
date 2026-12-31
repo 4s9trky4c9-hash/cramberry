@@ -46,3 +46,18 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--dim);
 .ask, .answer { white-space: pre-wrap; overflow-wrap: anywhere; } .answer { color: var(--good); } .card > .answer { border-top: 1px solid var(--line); padding-top: 8px; }
 .gap { display: inline-block; width: 80px; border-bottom: 2px solid var(--accent); }
 @media (min-width: 800px) { .preview { position: sticky; top: 0; max-height: calc(100vh - 80px); overflow: auto; } }
+.figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; } .figures div { display: grid; } .figures strong { font-size: 32px; font-weight: 600; line-height: 1.3; }
+section > button.main { width: 100%; min-height: 54px; } .head p { margin: 0; } .head h1 { margin: 0; } .head { margin: 8px 0 14px; } .tile > .dim:empty { display: none; }
+/* One card in focus: no navigation while reviewing. */
+.studying nav { display: none; } .studying { padding-bottom: env(safe-area-inset-bottom); }
+/* Room for the notice above the buttons. */
+.studying #toast { bottom: calc(110px + env(safe-area-inset-bottom)); }
+.study { grid-column: 1 / -1; width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 30px); min-height: calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.top { display: flex; align-items: center; gap: 14px; } .top > div { flex: 1; } .top p { margin: 4px 0 0; }
+.close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; background: var(--card); color: var(--dim); text-decoration: none; }
+progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--line); } progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-progress-value { background: var(--accent); }
+.flash { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 26px; padding: 28px 24px; }
+.face { font-family: "Atkinson Hyperlegible", Inter, system-ui, sans-serif; font-size: 22px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; } .front, .reply { text-align: center; } .front .short { font-size: 32px; font-weight: 700; line-height: 1.25; }
+.reply { border-top: 1px solid var(--line); padding-top: 20px; } mark { background: none; color: var(--good); font-weight: 700; } .extra { background: #252933; border-radius: 14px; padding: 12px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.foot { position: sticky; bottom: 0; display: grid; gap: 10px; background: var(--bg); padding: 6px 0 14px; } .foot p { text-align: center; margin: 0; } .foot > .main { min-height: 64px; }
+.grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .grades button { display: grid; align-content: center; min-height: 64px; padding: 4px 0; } .grades span { font-size: 13px; color: var(--dim); } .g1 strong { color: var(--warn); } .g3 { border-color: var(--good); } .g3 strong { color: var(--good); }

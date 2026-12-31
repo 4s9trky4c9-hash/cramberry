@@ -1,12 +1,22 @@
-// The sync and backup screen.
+// The settings screen: new cards per day, sync and backup.
 import * as S from './store.js';
 import * as Sync from './sync.js';
 import { exportBackup, importBackup } from './backup.js';
 import { dayOf } from './format.js';
-import { h, toast, act, button, section, rows, count } from './ui.js';
+import { h, toast, act, button, section, rows, count, field } from './ui.js';
+import { newPerDay } from './study.js';
 
 let render;
-export async function syncScreen(redraw) { render = redraw; return [await viewSync(), await viewBackup()]; }
+export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, h('h1', {}, 'Settings')), await viewStudy(), await viewSync(), await viewBackup()]; }
+
+async function viewStudy() {
+  const now = await newPerDay(), box = h('input', { type: 'number', inputMode: 'numeric', min: 0, max: 999, value: now });
+  return section('Study', field('New cards a day, all decks together', box), h('p', { className: 'dim' }, 'Each new card means several reviews over the next weeks. A study day ends at 4 a.m.'),
+    h('div', { className: 'row' }, button('Save', async () => {
+      const n = Number(box.value); if (box.value.trim() === '' || !Number.isInteger(n) || n < 0 || n > 999) throw new Error('Write a whole number from 0 to 999');
+      await S.save([{ type: 'settings', ref: 'main', set: { newPerDay: n } }]); toast('Saved.');
+    })));
+}
 
 const size = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' KB';
 const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

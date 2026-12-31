@@ -46,7 +46,7 @@ export async function quickAdd() {
 // ---- Editor ----
 export async function editor({ id, deck }) {
   const [item, decks, layouts] = await Promise.all([id ? S.find('item', id) : null, allDecks(), S.layouts()]);
-  if (id && (!item || item.deleted)) return [h('div', { className: 'one' }, h('p', {}, 'That card is not here. It may have been deleted.'), button('Library', () => go('/')))];
+  if (id && (!item || item.deleted)) return [h('div', { className: 'one' }, h('p', {}, 'That card is not here. It may have been deleted.'), button('Library', () => go('/library')))];
   if (!decks.length) return noDecks();
   const custom = item && !BUILT_IN[item.layout] ? layouts.get(item.layout) : null;
   const remembered = await S.local.get('type');

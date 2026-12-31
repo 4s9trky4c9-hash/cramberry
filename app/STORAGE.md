@@ -15,6 +15,8 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 | `settings` | `main` | `newPerDay` |
 | `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms` |
 
+`day` is the study day, which runs from 4 a.m. to 4 a.m. in the device's own time zone.
+
 Every change also has `v` (format version), `id`, `ref` (what it is about), `device`, `at` (clock time) and `time` (used for ordering; never earlier than a change that device had already seen).
 
 An **item** is written once and makes one or more **cards**. Each field holds `text`, `image` and `sound`. A passage holds `parts`: `[{ text: "A duty of " }, { text: "care", blank: "b1f…" }]`. Parts sharing a blank id are hidden together. Card ids are `<item>/<part>`.
@@ -37,6 +39,16 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
 - **The editor saves only what was changed on the form**, so it does not undo an edit that arrived from another device meanwhile.
+
+## Scheduling
+
+`schedule.js` works out when a card is due, `plan.js` picks today's cards, `study.js` shows them. Test: `node tests/study.js`.
+
+- **Method:** FSRS-6 with its standard values and a 90% target. `tests/fsrs-reference.json` holds results from the official library (ts-fsrs, MIT licence) that ours must match. The schedule is always worked out from the reviews, so the method can change later without touching stored data.
+- **"Again"** brings a card back the same day until it is remembered.
+- **New cards:** a daily limit for all decks together (5 unless changed), taking decks in turn.
+- **Related cards:** one card per entry per day. The one most at risk of being forgotten goes first.
+- **Only flashcard reviews move the schedule for now.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).
 
 ## Sync and backup
 

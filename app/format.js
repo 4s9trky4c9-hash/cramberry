@@ -59,3 +59,6 @@ export function problem(e) {
 export const later = (a, b) => a.time - b.time || (a.device < b.device ? -1 : a.device > b.device ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 // The owner's own calendar day, not the UTC one.
 export const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// A study day runs from 4 a.m. to 4 a.m., so reviewing late at night still counts for the same day.
+export const DAY_STARTS = 4;
+export const studyDay = (d = new Date()) => dayOf(d.getHours() < DAY_STARTS ? new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1) : d);

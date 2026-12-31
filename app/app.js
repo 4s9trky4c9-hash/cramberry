@@ -1,25 +1,27 @@
 // Chooses the screen for the current address and draws it.
 import { $, h, toast, leave } from './ui.js';
-import { syncScreen } from './sync-screen.js';
+import { settingsScreen } from './sync-screen.js';
+import { todayScreen, studyScreen } from './study.js';
 import { library, deckScreen, deckForm, toFinish } from './decks.js';
 import { quickAdd, editor } from './editor.js';
 
 const SCREENS = {
-  '': library, deck: deckScreen, 'deck-new': deckForm, 'deck-edit': deckForm, finish: toFinish,
-  quick: quickAdd, add: deck => editor({ deck }), item: id => editor({ id }), sync: () => syncScreen(render)
+  '': todayScreen, study: studyScreen, library, deck: deckScreen, 'deck-new': deckForm, 'deck-edit': deckForm, finish: toFinish,
+  quick: quickAdd, add: deck => editor({ deck }), item: id => editor({ id }), settings: () => settingsScreen(render)
 };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', d); s.append(p); return s; };
 const link = (to, label, d, cls) => h('a', { href: '#' + to, className: cls || '', 'aria-label': label }, icon(d), !cls && label);
-$('nav').append(link('/', 'Library', 'M3 4h18v16H3z M3 9h18'), link('/quick', 'Quick add', 'M12 5v14M5 12h14', 'add'), link('/sync', 'Sync', 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5'));
+$('nav').append(link('/', 'Today', 'M3 11l9-7 9 7v9H3z'), link('/quick', 'Quick add', 'M12 5v14M5 12h14', 'add'), link('/library', 'Library', 'M3 4h18v16H3z M3 9h18'));
 
 const address = () => location.hash.replace(/^#\/?/, '');
 let turn = 0, shown = null;
 async function render() {
   const mine = ++turn, here = address(), [name, id] = here.split('/');
-  const kids = await (SCREENS[name] || library)(id && decodeURIComponent(id));
+  const kids = await (SCREENS[name] || todayScreen)(id && decodeURIComponent(id));
   if (mine !== turn) return;
+  document.body.classList.toggle('studying', name === 'study');
   $('main').replaceChildren(...kids.filter(Boolean)); $('main').dataset.screen = here;
-  for (const a of $('nav').children) { const on = a.hash === '#/' + (['quick', 'sync'].includes(name) ? name : ''); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  for (const a of $('nav').children) { const on = a.hash === '#/' + ({ '': '', settings: '', quick: 'quick' }[name] ?? 'library'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   if (shown !== here || leave.fresh) { scrollTo(0, 0); $('main').querySelector('[data-first]')?.focus(); }
   shown = here; leave.fresh = false;
 }

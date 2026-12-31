@@ -3,7 +3,7 @@
 const { suite, wait } = require('./browsers.js'), assert = require('assert');
 suite(__filename, async ({ browser, url, step }) => {
   const load = async p => { await p.goto(url + 'blank'); await p.evaluate(async () => { window.S = await import('./store.js'); window.C = await import('./cards.js'); window.F = await import('./format.js'); }); return p; };
-  const device = async ({ skew, ...opts } = {}) => { const d = await browser.device({ ...opts, init: skew ? `{ const n = Date.now; Date.now = () => n() + ${skew}; }` : '' }); return Object.assign(await load(await d.tab()), { d }); };
+  const device = async ({ skew, init, ...opts } = {}) => { const d = await browser.device({ ...opts, init: skew ? `{ const n = Date.now; Date.now = () => n() + ${skew}; }` : init || '' }); return Object.assign(await load(await d.tab()), { d }); };
   const send = async (from, to) => to.evaluate(l => S.merge(l, true), await from.evaluate(() => S.allChanges()));
   const swap = async (a, b) => { await send(a, b); await send(b, a); };
   const state = p => p.evaluate(async () => { const o = {}; for (const t of F.RECORDS) o[t] = await S.all(t); return o; });
@@ -87,9 +87,9 @@ suite(__filename, async ({ browser, url, step }) => {
   step('changes from a newer version are kept and passed on, not lost or misread');
 
   // Rebuild
-  const full = await state(A);
+  const log2 = p => p.evaluate(async () => [...await S.progress()].sort()), full = await state(A), done = await log2(A); assert(done.length); await send(A, B); assert.deepEqual(await log2(B), done);
   await A.evaluate(() => new Promise((ok, no) => { const r = indexedDB.open('cramberry-app'); r.onsuccess = () => { const d = r.result, t = d.transaction(['kv', 'records'], 'readwrite'); t.objectStore('records').clear(); t.objectStore('kv').put(0, 'state'); t.oncomplete = () => { d.close(); ok(); }; t.onerror = no; }; }));
-  await load(A); assert.deepEqual(await state(A), full); step('decks and cards can be rebuilt from the changes alone');
+  await load(A); assert.deepEqual(await state(A), full); assert.deepEqual(await log2(A), done); step('decks and cards can be rebuilt from the changes alone');
 
   // Trash
   const has = async (p, id) => (await state(p)).item.some(i => i.id === id), trash = p => p.evaluate(() => S.trash());
@@ -134,7 +134,11 @@ suite(__filename, async ({ browser, url, step }) => {
 
   // The day is the owner's own
   const day = await (await device({ timezone: 'Pacific/Kiritimati' })).evaluate(() => [F.dayOf(new Date('2026-12-31T12:00:00Z')), F.dayOf(new Date('2026-12-31T09:00:00Z'))]);
-  assert.deepEqual(day, ['2027-01-01', '2026-12-31']); step('days follow the local calendar');
+  assert.deepEqual(day, ['2027-01-01', '2026-12-31']);
+  const nights = await (await device({ timezone: 'America/New_York' })).evaluate(() => ['2026-12-31T23:30', '2027-01-01T00:30', '2027-01-01T03:59', '2027-01-01T04:00', '2027-03-14T03:30', '2027-03-14T04:00', '2027-11-07T01:30', '2027-11-07T04:00'].map(t => F.studyDay(new Date(t))));
+  assert.deepEqual(nights, ['2026-12-31', '2026-12-31', '2026-12-31', '2027-01-01', '2027-03-13', '2027-03-14', '2027-11-06', '2027-11-07']);
+  const late = await device({ timezone: 'America/New_York', init: `{ const D = Date, t = new D('2027-01-01T02:00').getTime(); Date = class extends D { constructor(...a) { a.length ? super(...a) : super(t); } static now() { return t; } }; }` });
+  assert.equal(await late.evaluate(async () => (await S.review('a/b', 3, 'flashcards'))[0].day), '2026-12-31'); step('days follow the local calendar; a study day ends at 4 a.m., also when the clocks change');
 
   // Size: about several years of use
   const big = await device();

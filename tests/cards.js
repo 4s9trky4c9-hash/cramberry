@@ -63,7 +63,7 @@ suite(__filename, async ({ browser, url, step }) => {
   step('blanks: lists stay separate, phrases join, typing around them keeps them, 4,000 random edits never break a passage');
 
   // ---- Decks ----
-  await A.see('No decks yet'); await A.tap('Quick add'); await A.see('Make a deck first'); await A.tap('New deck'); await A.at('deck-new');
+  await A.see('Make a deck to begin'); await A.tap('Quick add'); await A.see('Make a deck first'); await A.tap('New deck'); await A.at('deck-new');
   await A.tap('Save deck'); await A.see('Give the deck a name');
   await A.fill('Name', 'Torts'); await A.fill('Subject (optional)', 'Law'); await A.tap('Save deck'); await A.see('No cards in this deck yet');
   const torts = await A.evaluate(async () => (await S.all('deck'))[0].id);
@@ -112,9 +112,9 @@ suite(__filename, async ({ browser, url, step }) => {
   await A.open('item/pic'); await A.fill('Front', 'changed'); await A.evaluate(() => { window.say = false; location.hash = '#/'; }); await A.until(() => window.asked.some(a => /without saving/.test(a))); assert.equal(await A.evaluate(() => location.hash + [...document.querySelectorAll('textarea')][0].value), '#/item/picchanged');
   await A.evaluate(() => { window.say = true; location.hash = '#/'; }); await A.at(''); step('asks before leaving with unsaved typing');
   await A.open('item/pic'); await A.tap('Delete'); await A.see('Deleted.'); assert(!(await A.items()).some(x => x.id === 'pic')); await A.tap('Undo'); await A.at('item/pic'); assert((await A.items()).some(x => x.id === 'pic'));
-  await A.open('deck-edit/es'); await A.tap('Delete deck'); await A.see('Deck deleted'); await A.at(''); await A.gone('Spanish'); await A.tap('Undo'); await A.at('deck/es'); await A.see('picture'); step('deleting a card or deck can be undone');
+  await A.open('deck-edit/es'); await A.tap('Delete deck'); await A.see('Deck deleted'); await A.at('library'); await A.gone('Spanish'); await A.tap('Undo'); await A.at('deck/es'); await A.see('picture'); step('deleting a card or deck can be undone');
   await A.evaluate(async () => { const l = []; for (let i = 0; i < 250; i++) l.push({ type: 'item', ref: 'm' + i, set: { deck: 'es', layout: 'basic', fields: { front: { text: 'w' + i }, back: { text: 'b' } } } }); await S.save(l); });
-  await A.open(''); await A.see('253 cards'); await shot(A, 'library-desktop'); await A.open('deck/es'); assert.equal(await A.evaluate(() => document.querySelectorAll('.items li').length), 100); await A.tap('Show more'); await A.until(() => document.querySelectorAll('.items li').length === 200); step('a long deck is shown a hundred at a time');
+  await A.open('library'); await A.see('253 cards'); await shot(A, 'library-desktop'); await A.open('deck/es'); assert.equal(await A.evaluate(() => document.querySelectorAll('.items li').length), 100); await A.tap('Show more'); await A.until(() => document.querySelectorAll('.items li').length === 200); step('a long deck is shown a hundred at a time');
   const long = 'The plaintiff must prove each element, and the rule applies here. '.repeat(180); await A.open('add/' + torts); await A.tap('Fill in the blank'); await A.fill('Passage', long);
   const ms = await A.evaluate(() => { const t = performance.now(); document.querySelector('.marks [data-i="900"]').click(); document.body.offsetHeight; return performance.now() - t; }); assert(ms < 400, ms + ' ms'); step(`marking a word in a passage of 1,980 words takes ${Math.round(ms)} ms`);
   await A.evaluate(() => { location.hash = '#/'; }); await A.at(''); assert.deepEqual(await A.evaluate(() => window.bad), []); await A.d.close();
@@ -134,7 +134,7 @@ suite(__filename, async ({ browser, url, step }) => {
   await P.open(''); await P.see('To finish: 1 card'); await shot(P, 'library'); await P.open('finish'); await P.see('lugubrious'); await P.evaluate(() => document.querySelector('.items a').click()); await P.see('Edit card'); await P.fill('Back', 'very sad'); await P.tap('Save'); await P.see('Saved: 1 card.');
   await P.open('finish'); await P.see('Nothing left to finish'); step('quick add: remembers deck and book, waits under "To finish", then becomes a card');
   await P.d.restart(); const Q = await P.d.tab(); await Q.goto(url); assert.equal(await Q.evaluate(async () => (await (await import('/app/store.js')).all('item')).length), 2);
-  for (const s of ['', 'deck/d', 'deck-new', 'quick', 'add/d', 'sync', 'finish']) { await Q.evaluate(s => { location.hash = '#/' + s; }, s); await wait(150); assert(await Q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), s + ' too wide');
+  for (const s of ['', 'library', 'study', 'deck/d', 'deck-new', 'quick', 'add/d', 'settings', 'finish']) { await Q.evaluate(s => { location.hash = '#/' + s; }, s); await wait(150); assert(await Q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), s + ' too wide');
     const small = await Q.evaluate(() => [...document.querySelectorAll('button, main a, nav a, input:not([type=checkbox], [type=file]), select, textarea, summary')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 43.5).map(e => e.textContent || e.tagName)); assert.deepEqual(small, [], s); }
   assert.deepEqual(await Q.evaluate(() => window.bad), []); step('every screen fits a phone, with targets at least 44 px high and no page errors');
   await P.d.close();

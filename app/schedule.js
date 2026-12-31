@@ -1,0 +1,53 @@
+// When a card is next due, worked out from its reviews with FSRS-6, a published and tested method
+// (https://github.com/open-spaced-repetition). Checked against the reference library in tests/study.js.
+// Nothing here is stored: the same reviews give the same answer on every device.
+
+// The standard starting values, fitted by the FSRS project to many people's reviews.
+const W = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542];
+const FACTOR = 0.9 ** (-1 / W[20]) - 1, MAX = 36500;
+const AGAIN = 1, HARD = 2, GOOD = 3, EASY = 4;
+export const GRADES = [[AGAIN, 'Again'], [HARD, 'Hard'], [GOOD, 'Good'], [EASY, 'Easy']];
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+const number = day => Date.parse(day) / 864e5; // calendar days, so clock changes do not matter
+export const daysBetween = (a, b) => number(b) - number(a);
+export const addDays = (day, n) => new Date((number(day) + n) * 864e5).toISOString().slice(0, 10);
+
+// How likely it is to be remembered after some days. "s" (stability) is the days until that drops to 90%.
+export const recall = (s, days) => (1 + FACTOR * days / s) ** -W[20];
+const firstDifficulty = g => W[4] - Math.exp((g - 1) * W[5]) + 1;
+
+// Memory after a review: s (stability) and d (difficulty, 1 to 10). "m" is null for a new card.
+export function remember(m, days, g) {
+  if (!m) return { s: W[g - 1], d: clamp(firstDifficulty(g), 1, 10) };
+  const { s, d } = m, r = recall(s, days); let next;
+  if (days === 0) { const k = s ** -W[19] * Math.exp(W[17] * (g - 3 + W[18])); next = s * (g >= HARD ? Math.max(k, 1) : k); }
+  else if (g === AGAIN) next = Math.min(W[11] * d ** -W[12] * ((s + 1) ** W[13] - 1) * Math.exp((1 - r) * W[14]), s / Math.exp(W[17] * W[18]));
+  else next = s * (1 + Math.exp(W[8]) * (11 - d) * s ** -W[9] * (Math.exp((1 - r) * W[10]) - 1) * (g === HARD ? W[15] : 1) * (g === EASY ? W[16] : 1));
+  const moved = d - W[6] * (g - 3) * (10 - d) / 9;
+  return { s: clamp(next, 0.001, MAX), d: clamp(W[7] * firstDifficulty(EASY) + (1 - W[7]) * moved, 1, 10) };
+}
+// Days until the next review for each grade: { 1: 0, 2: …, 3: …, 4: … }.
+// "Again" is 0: the card comes back the same day, until it is remembered.
+export function intervals(m, days) {
+  const n = g => clamp(Math.round(remember(m, days, g).s), 1, MAX);
+  let hard = n(HARD), good = n(GOOD), easy = n(EASY);
+  // A better grade never means a shorter or equal wait. Not for a card missed earlier the same day.
+  if (!m || days > 0) { hard = Math.min(hard, good); good = Math.max(good, hard + 1); easy = Math.max(easy, good + 1); }
+  return { 1: 0, 2: hard, 3: good, 4: easy };
+}
+
+// Which kinds of study move the schedule. The others are stored too, but do not count here.
+const COUNTS = new Set(['flashcards']);
+// log: a card's reviews, oldest first: [time, device, id, day, grade, mode, ms].
+// Returns null for a card that has not been studied yet.
+export function stateOf(log = []) {
+  let m = null, day = null, due = null, first = null;
+  for (const [, , , on, g, mode] of log) {
+    if (!COUNTS.has(mode)) continue;
+    const days = day ? Math.max(0, daysBetween(day, on)) : 0, wait = intervals(m, days)[g];
+    m = remember(m, days, g); day = !day || on > day ? on : day; first ||= on; due = addDays(day, wait);
+  }
+  return m && { ...m, day, due, first };
+}
+export const waits = (state, today) => intervals(state, state ? Math.max(0, daysBetween(state.day, today)) : 0);
