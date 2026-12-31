@@ -106,9 +106,12 @@ export const review = (card, grade, mode, ms) => save([{ type: 'review', card, g
 
 // Adds changes from another device or a backup. Never alters or removes one that is here.
 // One bad change means none are added. Returns how many were new.
-export async function merge(list, synced = false) {
+export function check(list) {
   if (!Array.isArray(list)) throw new Error('The data is not in the expected format');
   for (const e of list) { const bad = problem(e); if (bad) throw new Error(`The data is not in the expected format (${bad})`); }
+}
+export async function merge(list, synced = false) {
+  check(list);
   return tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
     const byId = new Map(list.map(e => [e.id, e])), fresh = [];
     let clock = await req(kv.get('clock')) || 0;
@@ -178,14 +181,14 @@ export const allChanges = () => tx(['events'], 'readonly', async s => (await req
 
 export const MEDIA = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/ogg'];
 export const MEDIA_MAX = 10 * 1024 * 1024;
-const sha256 = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('');
-function checkMedia(type, data) {
+export const sha256 = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('');
+function allowed(type, data) {
   if (!MEDIA.includes(type)) throw new Error('That kind of picture or sound is not supported');
   if (!data.byteLength || data.byteLength > MEDIA_MAX) throw new Error('That picture or sound is empty or over 10 MB');
 }
 // Save a picture or sound first, then the item that uses it. The same file is stored once.
 export async function addMedia(type, data) {
-  checkMedia(type, data);
+  allowed(type, data);
   const sha = await sha256(data);
   return tx(['media'], 'readwrite', async s => {
     const old = (await req(s.index('sha256').getAll(sha))).find(m => m.type === type);
@@ -195,11 +198,15 @@ export async function addMedia(type, data) {
     return id;
   });
 }
-// From another device or a backup. Refuses a damaged file. Returns true if it was new.
-export async function mergeMedia({ id, type, sha256: want, data }, synced = false) {
+export async function checkMedia({ id, type, sha256: want, data }) {
   if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id)) throw new Error('Bad picture or sound name');
-  checkMedia(type, data);
+  allowed(type, data);
   if (await sha256(data) !== want) throw new Error('A picture or sound arrived damaged');
+}
+// From another device or a backup. Refuses a damaged file. Returns true if it was new.
+export async function mergeMedia(m, synced = false) {
+  await checkMedia(m);
+  const { id, type, sha256: want, data } = m;
   return tx(['media'], 'readwrite', async s => {
     const old = await req(s.get(id));
     if (old) { if (synced && !old.synced) await req(s.put({ ...old, synced: 1 })); return false; }
@@ -209,9 +216,26 @@ export async function mergeMedia({ id, type, sha256: want, data }, synced = fals
 }
 export const getMedia = id => tx(['media'], 'readonly', s => req(s.get(id)));
 
-// ---- For sync (step 2) ----
+export const allMedia = () => tx(['media'], 'readonly', s => req(s.getAll()));
+export const mediaIds = () => tx(['media'], 'readonly', s => req(s.getAllKeys()));
 
+// ---- For sync and backup ----
+
+// Kept on this device only: never synced and never in a backup.
+export const local = {
+  get: k => tx(['kv'], 'readonly', s => req(s.get(k))),
+  set: (k, v) => tx(['kv'], 'readwrite', s => req(s.put(v, k))),
+  del: k => tx(['kv'], 'readwrite', s => req(s.delete(k)))
+};
 export const waiting = store => tx([store], 'readonly', s => req(s.index('synced').getAll(0)));
+export const waitingCount = store => tx([store], 'readonly', s => req(s.index('synced').count(0)));
 export const markSynced = (store, ids) => tx([store], 'readwrite', async s => {
-  for (const id of ids) { const r = await req(s.get(id)); if (r && !r.synced) await req(s.put({ ...r, synced: 1 })); }
+  await Promise.all(ids.map(async id => { const r = await req(s.get(id)); if (r && !r.synced) s.put({ ...r, synced: 1 }); }));
+});
+export const seenFiles = () => tx(['seen'], 'readonly', s => req(s.getAllKeys()));
+export const markSeen = path => tx(['seen'], 'readwrite', s => req(s.put(1, path)));
+// For a new or different sync storage: everything here counts as not sent yet.
+export const forgetSync = () => tx(['events', 'media', 'seen'], 'readwrite', async (events, media, seen) => {
+  for (const s of [events, media]) for (const r of await req(s.index('synced').getAll(1))) s.put({ ...r, synced: 0 });
+  seen.clear();
 });

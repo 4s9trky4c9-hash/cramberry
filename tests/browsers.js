@@ -31,7 +31,7 @@ async function webkit() {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-')); let child, calls, n = 0, tabs = 0, noise;
       const start = () => {
         calls = new Map(); noise = '';
-        child = spawn(py, [path.join(__dirname, 'webkit.py'), dir, init, width, height], { env: { ...process.env, DISPLAY: ':' + display, HOME: dir, XDG_RUNTIME_DIR: dir, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_DMABUF_RENDERER: '1', no_proxy: 'localhost', ...(timezone && { TZ: timezone }) } });
+        child = spawn(py, [path.join(__dirname, 'webkit.py'), dir, init, width, height], { env: { ...process.env, DISPLAY: ':' + display, HOME: dir, XDG_RUNTIME_DIR: dir, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_COMPOSITING_MODE: '1', no_proxy: 'localhost', ...(timezone && { TZ: timezone }) } });
         const mine = calls; let buf = '';
         child.stderr.on('data', d => { noise += d; });
         child.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); const c = mine.get(m.n); mine.delete(m.n); if (c) 'error' in m ? c.no(new Error(m.error)) : c.ok(m.ok); } });

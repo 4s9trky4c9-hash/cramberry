@@ -30,6 +30,16 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Never** reuse or change the id of a field, layout card or blank: reviews are attached to it.
 - **Sample data only** in this repository.
 
+## Sync and backup
+
+`sync.js` sends changes to a private GitHub repository, `crypt.js` encrypts them first, `backup.js` writes and reads the backup file. Test: `node tests/sync.js`.
+
+- Everything is encrypted on the device (PBKDF2-SHA256, 600,000 rounds, then AES-256-GCM). GitHub and the repository's owner can still see file sizes, times and how many devices sync.
+- The access key is stored on the device unencrypted. It can be replaced without the passphrase.
+- Each sync adds one file per device holding all its new changes, plus one per new picture or sound. Only more than about 4 MB of text at once is split.
+- Files are only added, never overwritten. A sync that is interrupted continues next time.
+- A backup file holds every change, picture and sound. It is **not encrypted**, and never holds the access key or passphrase. Restoring only adds what is missing.
+
 ## Later
 
 - **Erase old deleted items for good**, mainly pictures and sounds, so the sync data does not grow forever. No format change is needed: each picture or sound is its own sync file, and an "erase" can be a new kind of change so that another device does not upload the file again. Two things to solve then: GitHub keeps old versions of deleted files, so shrinking the repository also means replacing its history; and a file may only go when no other item, or older version worth keeping, uses it. Hard to reverse, so ask first and suggest a backup.

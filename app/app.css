@@ -1,0 +1,21 @@
+:root { --bg:#121418; --card:#1C1F26; --line:#343945; --text:#ECEEF2; --dim:#A9B0BD; --accent:#E8607A; --good:#7BB8F5; --warn:#F2A65A; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1000px; padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--bg); color: var(--text); font: 17px/1.5 Inter, system-ui, sans-serif; }
+h1 { font-size: 20px; margin: 14px 0; } h2 { font-size: 18px; margin: 0 0 8px; }
+main { display: grid; gap: 14px; align-items: start; }
+@media (min-width: 800px) { main { grid-template-columns: 1fr 1fr; } }
+section { background: var(--card); border-radius: 14px; padding: 16px; min-width: 0; }
+.banner { border: 1px solid var(--warn); border-radius: 14px; padding: 16px; margin: 14px 0; }
+p { margin: 6px 0; } .dim { color: var(--dim); font-size: 15px; } .warn { color: var(--warn); }
+button, .file { font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: #272B34; color: var(--text); cursor: pointer; }
+.file { display: inline-flex; align-items: center; margin: 0; } .file input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+.main { background: var(--accent); border-color: var(--accent); color: #121418; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible, .file:focus-within { outline: 3px solid var(--good); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+input { font: inherit; width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+input[type=checkbox] { width: 22px; min-height: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+label { display: block; margin: 10px 0; } label.tick { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; } dt { color: var(--dim); } dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom)); margin: 0; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; max-width: 92vw; width: max-content; z-index: 5; } #toast:empty { display: none; }

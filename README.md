@@ -11,4 +11,4 @@ A small test page, not the study app. It checks installing, offline use, storage
 
 Test: `node tests/e2e.js` (needs Playwright). To release a change, raise `VERSION` in both `sw.js` and `app.js`.
 
-The real app is being built in `app/`, separately from the test page. How it stores cards: `app/STORAGE.md`. Test: `node tests/storage.js`.
+The real app is being built in `app/`, separately from the test page. How it stores cards: `app/STORAGE.md`. Tests: `node tests/storage.js` and `node tests/sync.js`. They run in Chromium and in WebKit, the engine family Safari uses (on Ubuntu: `apt-get install gir1.2-webkit2-4.1 python3-gi xvfb`).
