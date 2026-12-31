@@ -1,5 +1,5 @@
 // One file with everything: every change (so also the Trash, older versions and reviews),
-// pictures and sounds. Separate from sync. Not encrypted. Never holds the access key or passphrase.
+// pictures and sounds. Separate from sync. Not encrypted. Never holds the sign-in or passphrase.
 import * as S from './store.js';
 import { b64, unb64 } from './crypt.js';
 const FORMAT = 'cramberry-app-backup';

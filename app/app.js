@@ -1,10 +1,11 @@
 // Chooses the screen for the current address and draws it.
 import { $, h, toast, leave } from './ui.js';
-import { settingsScreen } from './sync-screen.js';
+import { settingsScreen, refreshSync } from './sync-screen.js';
 import { todayScreen, studyScreen } from './study.js';
 import { library, deckScreen, deckForm, toFinish } from './decks.js';
 import { takeOver, setUp } from './install.js';
 import { trashScreen } from './trash.js';
+import { start as startSync, auto } from './sync.js';
 import { quickAdd, editor } from './editor.js';
 
 const SCREENS = {
@@ -23,8 +24,15 @@ async function render() {
   document.body.classList.toggle('studying', name === 'study');
   $('main').replaceChildren(...kids.filter(Boolean)); $('main').dataset.screen = here;
   for (const a of $('nav').children) { const on = a.hash === '#/' + ({ '': '', settings: '', quick: 'quick' }[name] ?? 'library'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  if (shown?.startsWith('study') && name !== 'study') auto(); // a review just ended
   if (shown !== here || leave.fresh) { scrollTo(0, 0); $('main').querySelector('[data-first]')?.focus(); }
   shown = here; leave.fresh = false;
+}
+// After a background sync: show what arrived, unless that would disturb something.
+function synced(out) {
+  const name = address().split('/')[0], busy = leave.dirty?.() || document.querySelector('main details[open]') || $('toast').querySelector('button');
+  if (name === 'settings') refreshSync().catch(e => console.error(e));
+  else if (out?.received && !busy && ['', 'library', 'deck', 'finish', 'trash'].includes(name)) draw();
 }
 const draw = () => render().catch(e => { console.error(e); toast(e.message || 'Something went wrong'); });
 function start() {
@@ -39,6 +47,7 @@ function start() {
   addEventListener('beforeunload', e => { if (leave.dirty?.()) e.preventDefault(); });
   draw();
   setUp().catch(e => console.error(e));
+  startSync(synced).catch(e => console.error(e));
 }
 // Without this app's own bar, the page around this script is the Stage 1 test page.
 if ($('nav')) start(); else takeOver();

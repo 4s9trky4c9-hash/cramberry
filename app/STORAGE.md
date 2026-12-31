@@ -59,13 +59,17 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 ## Sync and backup
 
-`sync.js` sends changes to a private GitHub repository, `crypt.js` encrypts them first, `backup.js` writes and reads the backup file. Test: `node tests/sync.js`.
+`sync.js` sends changes to Supabase, `crypt.js` encrypts them first, `backup.js` writes and reads the backup file. Test: `node tests/sync.js`.
 
-- Everything is encrypted on the device (PBKDF2-SHA256, 600,000 rounds, then AES-256-GCM). GitHub and the repository's owner can still see file sizes, times and how many devices sync.
-- The access key is stored on the device unencrypted. It can be replaced without the passphrase.
-- Each sync adds one file per device holding all its new changes, plus one per new picture or sound. Only more than about 4 MB of text at once is split.
+- It uses the same Supabase project and login as GYST, with its own table (`cramberry_files`) and its own private bucket (`cramberry`) for pictures and sounds. `setup/supabase.sql` makes both and touches nothing of GYST's. The database lets a signed-in user read and add their own files, and lets nobody change or delete one.
+- Everything is encrypted on the device (PBKDF2-SHA256, 600,000 rounds, then AES-256-GCM). The login only gives access to the scrambled files; the passphrase opens them. Supabase can still see the login email, file sizes, times and how many devices sync.
+- The project's address and public key are in the code. Both are public by design.
+- It syncs by itself: on opening, on returning to the app, when the connection comes back, after a review, about half a minute after the last change, and every 5 minutes while open. "Sync now" also looks at every file again.
+- If the server ends a sign-in, the device keeps its cards and passphrase key and only needs the password again. Today warns about that, and if changes have waited for more than a day.
+- Free Supabase projects pause after a week without use. Using GYST or Cramberry keeps the project awake. Cards on the devices are not affected.
+- Each sync adds one file per device holding all its new changes, plus one per new picture or sound. Only more than about 2 MB of text at once is split.
 - Files are only added, never overwritten. A sync that is interrupted continues next time.
-- A backup file holds every change, picture and sound. It is **not encrypted**, and never holds the access key or passphrase. Restoring only adds what is missing.
+- A backup file holds every change, picture and sound. It is **not encrypted**, and never holds the sign-in or passphrase. Restoring only adds what is missing.
 
 ## Installing and offline use
 
@@ -79,7 +83,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 The owner decided on 31 December 2026 to go live before the "days later" check of the test page (from January 2), because sync and backups cover that risk.
 
-1. The app is at `https://4s9trky4c9-hash.github.io/cramberry/app/` (with the last slash). It has its own empty, private sync repository, and one access key per device limited to it.
+1. The app is at `https://4s9trky4c9-hash.github.io/cramberry/app/` (with the last slash). It syncs through Supabase, after `setup/supabase.sql` was run once there.
 2. The owner tries it with sample cards on the iPhone and the Mac first. Real cards come after that trial. No new features until then.
 3. For the first week, a backup is saved after each session.
 4. The test page, its sync repository and its access keys stay as they are until the check on January 2. After that, the owner deletes the old repository and cancels its keys.

@@ -14,7 +14,7 @@ suite(__filename, async ({ browser, url, step }) => {
     const until = async (fn, arg) => { for (let i = 0; i < 100; i++) { if (await p.evaluate(fn, arg)) return; await wait(40); } throw new Error('Waited too long for ' + fn + ' ' + JSON.stringify(arg) + '. Screen: ' + await p.evaluate(() => location.hash + ' ' + document.body.innerText)); };
     return Object.assign(p, { d, load, until,
       see: t => until(t => document.body.innerText.includes(t), t), gone: t => until(t => !document.body.innerText.includes(t), t),
-      at: s => until(s => document.querySelector('main').dataset.screen === s, s), open: async s => { await p.evaluate(s => { location.hash = '#/' + s; }, s); await until(s => document.querySelector('main').dataset.screen === s, s); },
+      at: s => until(s => document.querySelector('main').dataset.screen === s, s), open: async s => { await until(() => document.querySelector('main').dataset.screen === location.hash.replace(/^#\/?/, '')); await p.evaluate(s => { location.hash = '#/' + s; }, s); await until(s => document.querySelector('main').dataset.screen === s, s); },
       tap: t => p.evaluate(t => { const b = [...document.querySelectorAll('button, a')].find(b => b.textContent.trim() === t || b.getAttribute('aria-label') === t); if (!b) throw new Error('No button ' + t); b.click(); }, t),
       fill: (l, v) => p.evaluate(([l, v]) => { const x = [...document.querySelectorAll('label')].find(x => x.firstChild.textContent === l); if (!x) throw new Error('No box ' + l); const b = x.querySelector('input, textarea, select'); b.value = v; b.dispatchEvent(new Event('input', { bubbles: true })); }, [l, v]),
       // The middle, left and right of the nth word in the marking area.

@@ -83,8 +83,10 @@ const same = (a, b) => {
 // Saves one or more changes together: [{ type, ref, set }] or [{ type: 'review', card, grade, mode, ms }].
 // Only keys that really changed are recorded, so saving a whole form cannot undo
 // an edit to another key made on another device. Returns the changes recorded.
-export function save(changes) {
-  return tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
+let saved = () => {};
+export const onSaved = fn => { saved = fn; }; // called after a change that still has to be synced
+export async function save(changes) {
+  const done = await tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
     const device = await req(kv.get('device')), at = Date.now(), out = [];
     // Never behind a change already seen, so an edit made after seeing another counts as later,
     // even when one device's clock is wrong. "at" is the plain clock time.
@@ -106,6 +108,8 @@ export function save(changes) {
     if (out.length) await req(kv.put(clock, 'clock'));
     return out;
   });
+  if (done.length) saved();
+  return done;
 }
 export const review = (card, grade, mode, ms) => save([{ type: 'review', card, grade, mode, ms }]);
 
@@ -117,7 +121,7 @@ export function check(list) {
 }
 export async function merge(list, synced = false) {
   check(list);
-  return tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
+  const added = await tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
     const byId = new Map(list.map(e => [e.id, e])), fresh = [];
     let clock = await req(kv.get('clock')) || 0;
     await Promise.all([...byId.values()].map(async e => {
@@ -130,6 +134,8 @@ export async function merge(list, synced = false) {
     if (added) await req(kv.put(clock, 'clock'));
     return added;
   });
+  if (added && !synced) saved();
+  return added;
 }
 
 // ---- Reading ----

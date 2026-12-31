@@ -4,6 +4,7 @@ import { studyDay } from './format.js';
 import { BUILT_IN } from './cards.js';
 import { plan, minutes, rulesFor, together } from './plan.js';
 import { check, answerTo } from './typing.js';
+import { auto, warning } from './sync.js';
 import { GRADES, waits } from './schedule.js';
 import { $, h, act, button, section, count, pills, go } from './ui.js';
 import { allDecks, deckTile, finishTile, unfinishedCount } from './decks.js';
@@ -44,12 +45,13 @@ export function examNote(deck, exam) {
 }
 
 export async function todayScreen() {
-  const [decks, t, way] = await Promise.all([allDecks(), today(), wayPicker()]), n = t.queue.length, grouped = new Set(together(t.exams).flatMap(g => g.decks));
+  const [decks, t, way, unsynced] = await Promise.all([allDecks(), today(), wayPicker(), warning()]), n = t.queue.length, grouped = new Set(together(t.exams).flatMap(g => g.decks));
   const here = new Map(); for (const c of t.queue) here.set(c.item.deck, (here.get(c.item.deck) || 0) + 1);
   const figure = (n, label) => h('div', {}, h('strong', {}, n), h('span', { className: 'dim' }, label));
   const chosen = new Set(), some = button('Review these', () => go('/study/' + [...chosen].join('+')), true); some.disabled = true;
   return [h('div', { className: 'one' },
     h('div', { className: 'head' }, h('div', {}, h('p', { className: 'dim' }, new Date(t.day + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Today')), button('Settings', () => go('/settings'))),
+    unsynced && h('p', { className: 'exam high warn' }, unsynced),
     !decks.length ? section('', h('p', {}, 'Make a deck to begin.'), button('New deck', () => go('/deck-new'), true))
       : section('', n ? [h('div', { className: 'figures' }, figure(t.due.toLocaleString(), 'due'), figure(t.fresh.toLocaleString(), 'new'), figure('~' + minutes(t.progress, n), 'minutes')),
         button('Start review', () => go('/study'), true), way, h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.'),
@@ -91,6 +93,7 @@ function draw(s) {
   const c = s.queue[0]; s.since = performance.now();
   const close = h('a', { className: 'close', href: '#/', 'aria-label': 'End review' }, '✕');
   if (!c) {
+    if (s.done) auto();
     s.kit = null; s.box.classList.remove('typing');
     s.box.replaceChildren(close, h('div', { className: 'one' }, h('h1', {}, s.done ? 'Done for today' : 'Nothing to review'),
       h('p', {}, s.done ? `You reviewed ${count(s.done, 'card')}.` : 'Nothing is due here today.'), held(s), h('div', { className: 'row' }, button('Back to Today', () => go('/'), true))));
