@@ -1,6 +1,6 @@
 # Drives WebKitGTK (the engine family Safari uses) for tests/browsers.js.
 # One process is one device, with real storage on disk in the folder given.
-# Needs: apt-get install gir1.2-webkit2-4.1 python3-gi xvfb
+# Needs: apt-get install gir1.2-webkit2-4.1 python3-gi xvfb xdotool
 # Reads one JSON command per line and answers with one JSON line each.
 import sys, json, threading
 import gi

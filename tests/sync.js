@@ -36,7 +36,7 @@ suite(__filename, async ({ browser, url, extra, step }) => {
       window.confirm = () => true;
     }` });
     const dev = { d, name, open: async () => {
-      const t = await d.tab(); await t.goto(url); Object.assign(dev, t);
+      const t = await d.tab(); await t.goto(url + '#/sync'); Object.assign(dev, t);
       await t.evaluate(async () => { for (const [k, f] of [['S', 'store'], ['Y', 'sync'], ['B', 'backup'], ['F', 'format']]) window[k] = await import(`/app/${f}.js`); });
       await dev.until(() => document.querySelector('section'));
     }, until: async (fn, arg) => { for (let i = 0; i < 100; i++) { if (await dev.evaluate(fn, arg)) return; await wait(50); } throw new Error('Waited too long for ' + fn + ' ' + arg + '. Screen: ' + await dev.evaluate(() => document.body.innerText)); },

@@ -30,6 +30,14 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Never** reuse or change the id of a field, layout card or blank: reviews are attached to it.
 - **Sample data only** in this repository.
 
+## Screens
+
+`app.js` picks the screen, `decks.js` has the library and decks, `editor.js` quick add and the card editor, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
+
+- **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
+- **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
+- **The editor saves only what was changed on the form**, so it does not undo an edit that arrived from another device meanwhile.
+
 ## Sync and backup
 
 `sync.js` sends changes to a private GitHub repository, `crypt.js` encrypts them first, `backup.js` writes and reads the backup file. Test: `node tests/sync.js`.

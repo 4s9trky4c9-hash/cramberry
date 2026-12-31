@@ -9,11 +9,12 @@ async function chromium() {
   const browser = await require('playwright').chromium.launch();
   return {
     name: `Chromium ${browser.version()}`,
-    async device({ init = '', timezone, width = 1100, height = 800 } = {}) {
+    async device({ init = '', timezone, width = 1100, height = 800, touch = false } = {}) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-')); let c;
-      const start = async () => { c = await require('playwright').chromium.launchPersistentContext(dir, { timezoneId: timezone, viewport: { width, height } }); if (init) await c.addInitScript(init); };
+      const start = async () => { c = await require('playwright').chromium.launchPersistentContext(dir, { timezoneId: timezone, viewport: { width, height }, hasTouch: touch, isMobile: touch }); if (init) await c.addInitScript(init); };
       await start();
-      const wrap = p => ({ goto: u => p.goto(u), evaluate: async (fn, arg) => answer(await p.evaluate(s => new Function(s)(), ask(fn, arg))), shot: f => p.screenshot({ path: f, fullPage: true }) });
+      const wrap = p => ({ goto: u => p.goto(u), evaluate: async (fn, arg) => answer(await p.evaluate(s => new Function(s)(), ask(fn, arg))), shot: f => p.screenshot({ path: f, fullPage: true }), click: (x, y, n = 1) => p.mouse.click(x, y, { clickCount: n }), touch: (x, y) => p.touchscreen.tap(x, y),
+        drag: async (a, b) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(...b, { steps: 8 }); await p.mouse.up(); }, key: k => p.keyboard.press(k) });
       return { tab: async () => wrap(await c.newPage()), restart: async () => { await c.close(); await start(); }, close: async () => { await c.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
     },
     close: () => browser.close()
@@ -25,6 +26,13 @@ async function webkit() {
   const version = execFileSync(py, ['-c', "import gi; gi.require_version('WebKit2','4.1'); from gi.repository import WebKit2 as W; print(W.get_major_version(), W.get_minor_version(), W.get_micro_version(), sep='.')"], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
   const x = spawn('Xvfb', [':' + display, '-screen', '0', '1280x900x24', '-nolisten', 'tcp'], { stdio: 'ignore' });
   for (let i = 0; i < 50 && !fs.existsSync(`/tmp/.X11-unix/X${display}`); i++) await new Promise(r => setTimeout(r, 100));
+  // A real mouse and keyboard, through the virtual screen. Use with one device open at a time.
+  const xdo = async (...args) => { execFileSync('xdotool', args.map(String), { env: { ...process.env, DISPLAY: ':' + display } }); await wait(60); };
+  const hands = {
+    click: (x, y, n = 1) => xdo('mousemove', x, y, 'click', '--repeat', n, '--delay', 80, 1),
+    drag: async (a, b) => { await xdo('mousemove', ...a, 'mousedown', 1); for (let i = 1; i <= 8; i++) await xdo('mousemove', Math.round(a[0] + (b[0] - a[0]) * i / 8), Math.round(a[1] + (b[1] - a[1]) * i / 8)); await xdo('mouseup', 1); },
+    key: k => xdo('key', { ArrowRight: 'Right', ' ': 'space', Enter: 'Return' }[k] || k)
+  };
   return {
     name: `WebKit (WebKitGTK ${version})`,
     async device({ init = '', timezone, width = 1100, height = 800 } = {}) {
@@ -41,7 +49,7 @@ async function webkit() {
       const stop = () => new Promise(r => { child.on('exit', r); child.stdin.end(); });
       start();
       return {
-        tab: async () => { const tab = 't' + tabs++; return { goto: url => send({ do: 'goto', tab, url }), evaluate: async (fn, arg) => answer(await send({ do: 'run', tab, js: ask(fn, arg) })), shot: f => send({ do: 'shot', tab, path: f }) }; },
+        tab: async () => { const tab = 't' + tabs++; return { ...hands, goto: url => send({ do: 'goto', tab, url }), evaluate: async (fn, arg) => answer(await send({ do: 'run', tab, js: ask(fn, arg) })), shot: f => send({ do: 'shot', tab, path: f }) }; },
         restart: async () => { await stop(); start(); }, close: async () => { await stop(); fs.rmSync(dir, { recursive: true, force: true }); }
       };
     },

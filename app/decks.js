@@ -1,0 +1,81 @@
+// The library, one deck, the deck form, and the list of cards to finish.
+import * as S from './store.js';
+import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
+import { h, toast, button, section, count, field, go, leave } from './ui.js';
+
+const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
+export const allDecks = async () => (await S.all('deck')).sort(byName);
+export const summary = item => {
+  const f = item.fields || {}, first = f.front || f.passage || Object.values(f)[0] || {};
+  return (first.parts ? first.parts.map(p => p.text).join('') : first.text || '').trim() || '(no text)';
+};
+const layoutOf = (item, layouts) => BUILT_IN[item.layout] || layouts.get(item.layout);
+const back = (to, label) => h('a', { className: 'back', href: '#' + to }, '‹ ' + label);
+
+export async function library() {
+  const [decks, items, layouts] = await Promise.all([allDecks(), S.all('item'), S.layouts()]);
+  const n = new Map(); let unfinished = 0;
+  for (const i of items) { const c = cardsOf(i, layoutOf(i, layouts)).length; n.set(i.deck, (n.get(i.deck) || 0) + c); if (!c) unfinished++; }
+  const subjects = [...new Set(decks.map(d => d.subject || ''))].sort((a, b) => !a - !b || a.localeCompare(b));
+  return [h('div', { className: 'one' }, h('div', { className: 'head' }, h('h1', {}, 'Library'), button('New deck', () => go('/deck-new'), !decks.length)),
+    !decks.length && section('', h('p', {}, 'No decks yet. Make one for each subject or topic, for example "Torts" under Law.')),
+    unfinished > 0 && h('a', { className: 'tile dashed', href: '#/finish' }, `To finish: ${count(unfinished, 'card')}`, h('span', { 'aria-hidden': 'true' }, '›')),
+    subjects.map(s => [subjects.length > 1 || s ? h('h2', { className: 'dim' }, s || 'No subject') : null,
+      decks.filter(d => (d.subject || '') === s).map(d => h('a', { className: 'tile', href: '#/deck/' + d.id }, h('span', {}, d.name), h('span', { className: 'dim' }, count(n.get(d.id) || 0, 'card'))))]))];
+}
+
+// Long lists are drawn a page at a time.
+function list(items, layouts, decks) {
+  const box = h('ul', { className: 'items' }), more = button('Show more', () => add()); let at = 0;
+  const add = () => {
+    box.append(...items.slice(at, at + 100).map(i => {
+      const n = cardsOf(i, layoutOf(i, layouts)).length;
+      return h('li', {}, h('a', { className: 'tile', href: '#/item/' + i.id }, h('span', { className: 'clip' }, summary(i)),
+        h('span', { className: n ? 'dim' : 'warn' }, decks ? decks.get(i.deck) || '' : n ? count(n, 'card') : 'to finish')));
+    }));
+    at += 100; more.hidden = at >= items.length;
+  };
+  add(); return [box, more];
+}
+export async function deckScreen(id) {
+  const [deck, items, layouts] = await Promise.all([S.find('deck', id), S.itemsIn(id), S.layouts()]);
+  if (!deck || deck.deleted) return [h('div', { className: 'one' }, back('/', 'Library'), h('p', {}, 'That deck is not here. It may have been deleted.'))];
+  return [h('div', { className: 'one' }, back('/', 'Library'),
+    h('div', { className: 'head' }, h('h1', {}, deck.name), button('Edit deck', () => go('/deck-edit/' + id))),
+    button('Add a card', () => go('/add/' + id), true),
+    items.length ? list(items, layouts) : h('p', { className: 'dim' }, 'No cards in this deck yet.'))];
+}
+export async function toFinish() {
+  const [items, layouts, decks] = await Promise.all([S.all('item'), S.layouts(), allDecks()]);
+  const open = items.filter(i => isUnfinished(i, layoutOf(i, layouts)));
+  return [h('div', { className: 'one' }, back('/', 'Library'), h('h1', {}, 'To finish'),
+    h('p', { className: 'dim' }, open.length ? 'These need an answer, or a blank marked, before you can study them.' : 'Nothing left to finish.'),
+    list(open, layouts, new Map(decks.map(d => [d.id, d.name]))))];
+}
+
+export async function deckForm(id) {
+  const [deck, decks] = await Promise.all([id ? S.find('deck', id) : {}, allDecks()]);
+  if (!deck || deck.deleted) return deckScreen(id);
+  const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200, list: null, placeholder: 'For example Law' });
+  subject.setAttribute('list', 'subjects');
+  const start = [name.value, subject.value]; leave.dirty = () => name.value !== start[0] || subject.value !== start[1];
+  const save = async () => {
+    const set = {}, n = name.value.trim(), s = subject.value.trim();
+    if (!n) throw new Error('Give the deck a name');
+    if (!id || n !== deck.name) set.name = n;
+    if (s !== (deck.subject || '')) set.subject = s;
+    const ref = id || newId();
+    if (Object.keys(set).length) await S.save([{ type: 'deck', ref, set }]);
+    leave.dirty = null; go('/deck/' + ref);
+  };
+  const form = h('form', { onsubmit: e => { e.preventDefault(); ok.click(); } }, field('Name', name), field('Subject (optional)', subject),
+    h('datalist', { id: 'subjects' }, [...new Set(decks.map(d => d.subject).filter(Boolean))].map(s => h('option', { value: s }))));
+  const ok = button('Save deck', save, true);
+  return [h('div', { className: 'one' }, back(id ? '/deck/' + id : '/', id ? deck.name : 'Library'), section(id ? 'Edit deck' : 'New deck', form,
+    h('div', { className: 'row' }, ok, id && button('Delete deck', async () => {
+      const n = (await S.itemsIn(id)).length;
+      if (!confirm(`Delete "${deck.name}"` + (n ? ` and the ${count(n, 'entry', 'entries')} in it?` : '?'))) return;
+      await S.remove('deck', id); leave.dirty = null; go('/');
+      toast('Deck deleted.', async () => { await S.restore('deck', id); go('/deck/' + id); });
+    }))))];
+}

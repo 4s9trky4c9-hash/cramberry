@@ -130,17 +130,22 @@ export async function merge(list, synced = false) {
 // ---- Reading ----
 
 const flat = r => r && { ...r.values, id: r.id };
-const live = rows => rows.map(flat).filter(r => !r.deleted);
+const live = rows => rows.filter(r => !r.values.deleted).map(flat);
+const oldest = { time: 0, device: '', id: '' };
+const newestFirst = rows => rows.sort((a, b) => later(b.stamps.layout || oldest, a.stamps.layout || oldest));
 // One record, even if it is in the Trash (then "deleted" is true).
 export const find = (type, id) => tx(['records'], 'readonly', async s => flat(await req(s.get([type, id]))));
 // Everything not in the Trash. Items in a deleted deck count as deleted with it.
 export const all = type => tx(['records'], 'readonly', async s => {
-  const rows = live(await req(s.index('type').getAll(type)));
-  if (type !== 'item') return rows;
+  const found = await req(s.index('type').getAll(type));
+  if (type !== 'item') return live(found);
+  const rows = live(newestFirst(found));
   const gone = new Set((await req(s.index('type').getAll('deck'))).filter(d => d.values.deleted).map(d => d.id));
   return rows.filter(i => !gone.has(i.deck));
 });
-export const itemsIn = deck => tx(['records'], 'readonly', async s => live(await req(s.index('deck').getAll(['item', deck]))));
+export const itemsIn = deck => tx(['records'], 'readonly', async s => live(newestFirst(await req(s.index('deck').getAll(['item', deck])))));
+// Custom layouts by id, deleted ones too, because items may still use them.
+export const layouts = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('layout'))).map(r => [r.id, flat(r)])));
 
 // ---- Trash ----
 
