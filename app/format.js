@@ -35,7 +35,7 @@ const KEYS = {
   item: { deck: id, layout: id, fields, tags: list(str(100, 1), 200), notes: str(TEXT), example: str(TEXT),
     source: maybe(shape({ kind: str(50), title: str(1000), place: str(1000) })), deleted: flag },
   card: { paused: maybe(v => v === 'always' || isDay(v)) }, // a day means: back on that day
-  settings: { newPerDayLaw: whole(0, 9999), newPerDayOther: whole(0, 9999) } // for decks without a limit of their own
+  settings: {}
 };
 const REVIEW = shape({ card: cardId, grade: whole(1, 4), mode: str(30, 1), day: isDay, ms: maybe(whole(0, 86400000)) }, ['card', 'grade', 'mode', 'day']);
 

@@ -8,14 +8,26 @@ import { $, h, act, button, section, count, go } from './ui.js';
 import { allDecks, deckTile, finishTile, unfinishedCount } from './decks.js';
 
 export async function today(only = null) {
-  const [items, layouts, progress, cards, settings, decks] = await Promise.all([S.all('item'), S.layouts(), S.progress(), S.all('card'), S.find('settings', 'main'), S.all('deck')]);
-  const day = studyDay(), rules = new Map(decks.map(d => [d.id, rulesFor(d, settings)])), paused = new Map(cards.filter(c => c.paused).map(c => [c.id, c.paused]));
+  const [items, layouts, progress, cards, decks] = await Promise.all([S.all('item'), S.layouts(), S.progress(), S.all('card'), S.all('deck')]);
+  const day = studyDay(), rules = new Map(decks.map(d => [d.id, rulesFor(d)])), paused = new Map(cards.filter(c => c.paused).map(c => [c.id, c.paused]));
   return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && new Set(only) }), day, items, layouts, progress };
 }
 // Says why cards are being held back, so nothing seems to be missing.
 export function held({ capped, related }) {
   const why = [capped && `${count(capped, 'new card')} for later days, because of the daily limit`, related && `${count(related, 'card')} kept for another day, because a related card comes first`].filter(Boolean);
   return why.length ? h('p', { className: 'dim' }, why.join('. ') + '.') : null;
+}
+
+const longDay = day => new Date(day + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+// What an exam date does to this deck today.
+export function examNote(deck, exam) {
+  if (!deck.examDate) return null;
+  const on = longDay(deck.examDate);
+  if (!exam) return h('p', { className: 'dim' }, deck.examDate < studyDay() ? `The exam was on ${on}. New cards follow the deck's own limit again.` : deck.examDate === studyDay() ? 'The exam is today.' : `Exam on ${on}. New cards are switched off, because this deck's limit is 0.`);
+  const { days, left, perDay, limit, late } = exam;
+  return h('div', { className: 'exam' }, h('p', {}, `Exam on ${on}, ${days === 1 ? 'tomorrow' : `in ${count(days, 'day')}`}.`),
+    h('p', { className: 'dim' }, !left ? 'Every card has been started.' : `${count(left, 'card')} not started yet. Up to ${count(perDay, 'new card')} a day` + (perDay > limit ? `, raised from your limit of ${limit} so all can be started in time.` : ', your usual limit.')),
+    late > 0 && h('p', { className: 'warn' }, `${count(late, 'card')} cannot be started in time, because related cards are kept on different days.`));
 }
 
 export async function todayScreen() {
@@ -27,7 +39,8 @@ export async function todayScreen() {
     h('div', { className: 'head' }, h('div', {}, h('p', { className: 'dim' }, new Date(t.day + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Today')), button('Settings', () => go('/settings'))),
     !decks.length ? section('', h('p', {}, 'Make a deck to begin.'), button('New deck', () => go('/deck-new'), true))
       : section('', n ? [h('div', { className: 'figures' }, figure(t.due.toLocaleString(), 'due'), figure(t.fresh.toLocaleString(), 'new'), figure('~' + minutes(t.progress, n), 'minutes')),
-        button('Start review', () => go('/study'), true), h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.')]
+        button('Start review', () => go('/study'), true), h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.'),
+        decks.filter(d => t.exams.get(d.id)?.left && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.name}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
         : h('p', {}, t.progress.size ? 'Nothing left to review today.' : 'No cards to study yet.'), held(t)),
     decks.length > 1 && n > 0 && h('details', {}, h('summary', {}, 'Mix only some decks'), h('div', { className: 'pills', role: 'group', 'aria-label': 'Decks to mix' }, decks.map(d => h('button', { type: 'button', 'aria-pressed': 'false', onclick: e => {
       if (!chosen.delete(d.id)) chosen.add(d.id); e.currentTarget.setAttribute('aria-pressed', String(chosen.has(d.id))); some.disabled = !chosen.size;

@@ -1,7 +1,9 @@
 // The library, one deck, the deck form, and the list of cards to finish.
 import * as S from './store.js';
 import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
-import { today, held } from './study.js';
+import { today, held, examNote } from './study.js';
+import { PRESETS, USUAL_LIMIT, REVIEW_DAYS } from './plan.js';
+import { studyDay } from './format.js';
 import { h, toast, button, section, count, field, go, leave } from './ui.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
@@ -47,7 +49,7 @@ export async function deckScreen(id) {
   const [deck, items, layouts] = await Promise.all([S.find('deck', id), S.itemsIn(id), S.layouts()]), t = await today([id]);
   if (!deck || deck.deleted) return [h('div', { className: 'one' }, back('/library', 'Library'), h('p', {}, 'That deck is not here. It may have been deleted.'))];
   return [h('div', { className: 'one' }, back('/library', 'Library'),
-    h('div', { className: 'head' }, h('h1', {}, deck.name), button('Edit deck', () => go('/deck-edit/' + id))),
+    h('div', { className: 'head' }, h('h1', {}, deck.name), button('Edit deck', () => go('/deck-edit/' + id))), examNote(deck, t.exams.get(id)),
     h('div', { className: 'row' }, t.queue.length > 0 && button(`Review ${count(t.queue.length, 'card')}`, () => go('/study/' + id), true), button('Add a card', () => go('/add/' + id), !t.queue.length)), held(t),
     items.length ? list(items, layouts) : h('p', { className: 'dim' }, 'No cards in this deck yet.'))];
 }
@@ -59,27 +61,48 @@ export async function toFinish() {
     list(open, layouts, new Map(decks.map(d => [d.id, d.name]))))];
 }
 
+// The box for a deck's daily limit, here and in Settings.
+export const limitBox = value => h('input', { type: 'number', inputMode: 'numeric', min: 0, max: 999, value });
+export function readLimit(box) {
+  const n = Number(box.value);
+  if (box.value.trim() === '' || !Number.isInteger(n) || n < 0 || n > 999) throw new Error('For new cards a day, write a whole number from 0 to 999');
+  return n;
+}
+
 export async function deckForm(id) {
   const [deck, decks] = await Promise.all([id ? S.find('deck', id) : {}, allDecks()]);
   if (!deck || deck.deleted) return deckScreen(id);
   const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200, list: null, placeholder: 'For example Law' });
   subject.setAttribute('list', 'subjects');
   const apart = h('input', { type: 'checkbox', checked: deck.oneBlankADay !== false });
-  const start = [name.value, subject.value, apart.checked]; leave.dirty = () => name.value !== start[0] || subject.value !== start[1] || apart.checked !== start[2];
+  const limit = limitBox(deck.newPerDay ?? USUAL_LIMIT), exam = h('input', { type: 'date', value: deck.examDate || '', max: '2099-12-31' });
+  // The presets only fill in the number. The one that matches it is shown as chosen.
+  const presets = h('div', { className: 'pills', role: 'group', 'aria-label': 'Suggested limits' }, PRESETS.map(([label, n]) => h('button', { type: 'button', value: n, onclick: () => { limit.value = n; match(); } }, `${label}: ${n}`)));
+  const match = () => { for (const b of presets.children) b.setAttribute('aria-pressed', String(b.value === limit.value)); }; limit.oninput = match; match();
+  const now = () => [name.value, subject.value, apart.checked, limit.value, exam.value, limit.validity.badInput, exam.validity.badInput].join('\n'), start = now(), wasApart = apart.checked; leave.dirty = () => now() !== start;
   const save = async () => {
     const set = {}, n = name.value.trim(), s = subject.value.trim();
     if (!n) throw new Error('Give the deck a name');
     if (!id || n !== deck.name) set.name = n;
     if (s !== (deck.subject || '')) set.subject = s;
-    if (apart.checked !== start[2]) set.oneBlankADay = apart.checked;
+    if (apart.checked !== wasApart) set.oneBlankADay = apart.checked;
+    const most = readLimit(limit); if (!id || most !== (deck.newPerDay ?? USUAL_LIMIT)) set.newPerDay = most;
+    if (exam.validity.badInput) throw new Error('Finish the exam date, or clear it');
+    if (exam.value !== (deck.examDate || '')) {
+      if (exam.value && (exam.value <= studyDay() || exam.value > exam.max)) throw new Error('Choose an exam date after today');
+      set.examDate = exam.value || null;
+    }
     const ref = id || newId();
     if (Object.keys(set).length) await S.save([{ type: 'deck', ref, set }]);
     leave.dirty = null; go('/deck/' + ref);
   };
   const form = h('form', { onsubmit: e => { e.preventDefault(); ok.click(); } }, field('Name', name), field('Subject (optional)', subject),
     h('datalist', { id: 'subjects' }, [...new Set(decks.map(d => d.subject).filter(Boolean))].map(s => h('option', { value: s }))),
+    field('New cards a day', limit), presets,
+    field('Exam date (optional)', exam),
+    h('p', { className: 'dim' }, `With a date, new cards speed up if needed, so that all are started ${REVIEW_DAYS} days before the exam. Cards added later still start before it.`),
     h('label', { className: 'tick' }, apart, 'One blank per passage a day'),
-    h('p', { className: 'dim' }, 'On: a passage takes a day for each blank, so no blank gives away another. Off: all its blanks can come up on the same day, within the daily limit. That limit is under Settings.'));
+    h('p', { className: 'dim' }, 'On: a passage takes a day for each blank, so no blank gives away another. Off: all its blanks can come up on the same day, within the daily limit. Close to an exam, a passage gets more blanks a day if it would run out of days.'));
   const ok = button('Save deck', save, true);
   return [h('div', { className: 'one' }, back(id ? '/deck/' + id : '/library', id ? deck.name : 'Library'), section(id ? 'Edit deck' : 'New deck', form,
     h('div', { className: 'row' }, ok, id && button('Delete deck', async () => {

@@ -65,7 +65,7 @@ suite(__filename, async ({ browser, url, step }) => {
   // ---- Decks ----
   await A.see('Make a deck to begin'); await A.tap('Quick add'); await A.see('Make a deck first'); await A.tap('New deck'); await A.at('deck-new');
   await A.tap('Save deck'); await A.see('Give the deck a name');
-  await A.fill('Name', 'Torts'); await A.fill('Subject (optional)', 'Law'); await A.tap('Save deck'); await A.see('No cards in this deck yet');
+  await A.fill('Name', 'Torts'); await A.fill('Subject (optional)', 'Law'); assert.equal(await A.evaluate(() => document.querySelector('input[type=number]').value), '5'); await A.tap('Law: 10'); await shot(A, 'deck-form-desktop'); await A.tap('Save deck'); await A.see('No cards in this deck yet'); assert.deepEqual(await A.evaluate(async () => (await S.all('deck')).map(d => [d.newPerDay, d.examDate ?? null])), [[10, null]]);
   const torts = await A.evaluate(async () => (await S.all('deck'))[0].id);
   await A.tap('Edit deck'); await A.see('Delete deck'); await A.fill('Name', 'Torts I'); await A.tap('Save deck'); await A.see('Torts I');
   await A.evaluate(() => S.save([{ type: 'deck', ref: 'es', set: { name: 'Spanish', subject: 'Spanish' } }])); step('makes and renames a deck');

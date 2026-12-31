@@ -74,9 +74,8 @@ suite(__filename, async ({ browser, url, step }) => {
   // ---- Each deck's own rules ----
   await A.evaluate(() => {
     const ok = (a, b, why) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${why}: got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`); };
-    const r = (d, s) => { const x = P.rulesFor(d, s); return [x.limit, x.apart]; };
-    ok([r({ subject: 'Law' }), r({ subject: 'law school' }), r({ subject: 'Lawn care' }), r({}), r({ subject: 'Law', newPerDay: 0 }), r({ newPerDay: null, oneBlankADay: false }), r({ subject: 'Law' }, { newPerDayLaw: 20 }), r({}, { newPerDayOther: 3 })],
-      [[10, true], [10, true], [5, true], [5, true], [0, true], [5, false], [20, true], [3, true]], 'limits');
+    const r = d => { const x = P.rulesFor(d); return [x.limit, x.apart, x.exam]; };
+    ok([r({}), r({ subject: 'Law' }), r({ newPerDay: 0 }), r({ newPerDay: 10, examDate: '2027-05-03' }), r({ newPerDay: null, examDate: null, oneBlankADay: false })], [[5, true, null], [5, true, null], [0, true, null], [10, true, '2027-05-03'], [5, false, null]], 'the subject plays no part');
     const blanks = (id, n) => ({ id, deck: 'law', layout: 'cloze', fields: { passage: { parts: Array.from({ length: n }, (_, i) => ({ text: 'w' + i, blank: 'b' + i })) } } });
     const items = [blanks('b', 4), blanks('a', 7), { id: 'two', deck: 'law', layout: 'both', fields: { front: { text: 'f' }, back: { text: 'b' } } }];
     const go = (progress, limit, apart, today = '2027-03-01') => P.plan({ items, layouts: new Map(), progress, today, rules: new Map([['law', { limit, apart }]]) });
@@ -89,10 +88,54 @@ suite(__filename, async ({ browser, url, step }) => {
   });
   step('each deck has its own limit; a deck can allow all blanks of a passage on one day, still within its limit');
 
+  // ---- Exam dates: many random decks, studied every day up to the exam ----
+  const exam = await A.evaluate(() => {
+    let seed = 7; const random = () => (seed = seed * 48271 % 2147483647) / 2147483647, pick = (a, b) => a + Math.floor(random() * (b - a + 1)), t = text => ({ text });
+    const bad = (why, x) => { throw new Error(why + ' ' + JSON.stringify(x)); }, out = { decks: 0, cards: 0, raised: 0, several: 0, easy: 0, easyLate: 0, cannot: 0 };
+    for (let k = 0; k < 400; k++) {
+      const items = [], days = pick(1, 45), limit = pick(1, 12), n = pick(1, 14), long = pick(1, 9), exam = X.addDays('2027-03-01', days), rules = new Map([['d', P.rulesFor({ newPerDay: limit, examDate: exam })]]);
+      for (let i = 0; i < n; i++) { const kind = pick(0, 3); items.push(kind < 2 ? { id: 'c' + i, deck: 'd', layout: 'cloze', fields: { passage: { parts: Array.from({ length: pick(1, long) }, (_, b) => ({ text: 'w' + b, blank: 'b' + b })) } } } : { id: 'i' + i, deck: 'd', layout: kind === 2 ? 'both' : 'basic', fields: { front: t('f'), back: t('b') } }); }
+      const progress = new Map(), info = { k, days, limit, n, long }, count = items.reduce((s, i) => s + (i.layout === 'cloze' ? i.fields.passage.parts.length : i.layout === 'both' ? 2 : 1), 0), most = Math.max(...items.map(i => i.layout === 'cloze' ? i.fields.passage.parts.length : 1));
+      let time = 0, late = 0, early = 0; const go = today => P.plan({ items, layouts: new Map(), progress, today, rules, random }), answer = (id, day, g) => progress.set(id, [...(progress.get(id) || []), [++time, 'd', 'r' + time, day, g, 'flashcards', 1]]);
+      const easy = days >= 21 && Math.ceil(count / (days - 6)) <= limit && most * 2 <= days - 6;
+      for (let d = 0; d < days; d++) {
+        const day = X.addDays('2027-03-01', d), p = go(day), e = p.exams.get('d'), per = new Map();
+        if (d === 0) { late = e.late; if (e.left !== count || e.days !== days) bad('wrong figures', e); if (e.perDay > limit) out.raised++; }
+        if (p.fresh > e.perDay || e.perDay < limit) bad('pace', [info, day, p.fresh, e]);
+        if (p.queue.length !== p.due + p.fresh || new Set(p.queue.map(c => c.id)).size !== p.queue.length) bad('lost or doubled a card', info);
+        for (const c of p.queue) per.set(c.item.id, [...(per.get(c.item.id) || []), c]);
+        for (const l of per.values()) if (l.length > 1) { if (l[0].item.layout !== 'cloze') bad('two directions on one day', info); if (easy && d < days - 9) bad('two blanks without need', [info, day]); out.several++; }
+        const half = Math.floor(p.queue.length / 2);
+        p.queue.forEach((c, i) => {
+          if (!c.state && d >= days - 6) early++;
+          if (i === half) { const m = go(day).exams.get('d'); if (m && m.perDay !== e.perDay) bad('the pace moved during the day', [info, day, e, m]); }
+          if (random() < 0.15) answer(c.id, day, 1); answer(c.id, day, pick(2, 4));
+        });
+        if (go(day).fresh + p.fresh > e.perDay) bad('more than a day\'s new cards', info);
+      }
+      const left = count - progress.size; if (left > late) bad('not started before the exam', [info, left, late]);
+      const on = go(exam); if (on.exams.size) bad('still pacing on the exam day', info);
+      out.decks++; out.cards += count; out.cannot += late; if (easy) { out.easy++; out.easyLate += early; }
+    }
+    return out;
+  });
+  assert(exam.raised > 50 && exam.several > 50 && exam.easy > 50, JSON.stringify(exam)); console.log('    ' + JSON.stringify(exam));
+  step(`exam dates: ${exam.decks} random decks, ${exam.cards.toLocaleString('en')} cards, all that could be started before the exam were; directions always on different days`);
+  await A.evaluate(() => {
+    const ok = (a, b, why) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${why}: got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`); };
+    const basic = n => Array.from({ length: n }, (_, i) => ({ id: 'x' + i, deck: 'd', layout: 'basic', fields: { front: { text: 'f' }, back: { text: 'b' } } })), passage = n => [{ id: 'p', deck: 'd', layout: 'cloze', fields: { passage: { parts: Array.from({ length: n }, (_, b) => ({ text: 'w' + b, blank: 'b' + b })) } } }];
+    const go = (items, days, set) => P.plan({ items, layouts: new Map(), progress: new Map(), today: '2027-03-01', rules: new Map([['d', P.rulesFor({ newPerDay: 10, examDate: days == null ? null : X.addDays('2027-03-01', days), ...set })]]) }), pace = (...a) => go(...a).exams.get('d')?.perDay ?? null;
+    ok([pace(basic(100), 106), pace(basic(150), 16), pace(basic(100), 8), pace(basic(100), 3), pace(basic(100), 1)], [10, 15, 20, 34, 100], 'the pace');
+    ok([pace(basic(100), null), pace(basic(100), 0), pace(basic(100), -5), pace(basic(100), 5, { newPerDay: 0 })], [null, null, null, null], 'no pacing');
+    ok([go(basic(100), 0).fresh, go(basic(100), -5).fresh, go(basic(100), 5, { newPerDay: 0 }).fresh], [10, 10, 0], 'the usual limit otherwise');
+    ok([go(passage(7), 60).fresh, go(passage(7), 14).fresh, go(passage(7), 10).fresh, go(passage(7), 4).fresh, go(passage(7), 1).fresh], [1, 1, 2, 3, 7], 'blanks of one passage');
+  });
+  step('the limit is raised, and several blanks a day allowed, only when the date needs it');
+
   // ---- On screen ----
   await A.evaluate(async () => {
     const t = text => ({ text });
-    await S.save([{ type: 'deck', ref: 'es', set: { name: 'Spanish' } }, { type: 'deck', ref: 'law', set: { name: 'Torts', subject: 'Law' } },
+    await S.save([{ type: 'deck', ref: 'es', set: { name: 'Spanish' } }, { type: 'deck', ref: 'law', set: { name: 'Torts', newPerDay: 10 } },
       { type: 'item', ref: 'i1', set: { deck: 'es', layout: 'both', fields: { front: t('el libro'), back: t('the book') }, example: 'Leo el libro.', source: { kind: 'book', title: 'Sample book', place: '12' } } },
       { type: 'item', ref: 'i2', set: { deck: 'law', layout: 'cloze', fields: { passage: { parts: [t('Negligence needs '), { text: 'duty', blank: 'b1' }, t(' and '), { text: 'breach', blank: 'b2' }] } } } },
       { type: 'item', ref: 'i3', set: { deck: 'es', layout: 'basic', fields: { front: t('unfinished') } } }]);
@@ -134,17 +177,27 @@ suite(__filename, async ({ browser, url, step }) => {
 
   // The limit, and one or several decks
   await A.evaluate(() => at('2027-03-10T12:00')); await A.open('settings'); await A.see('New cards a day');
-  const box = (l, v) => A.evaluate(([l, v]) => { [...document.querySelectorAll('label')].find(x => x.firstChild.textContent === l).querySelector('input').value = v; }, [l, v]), limits = () => A.evaluate(async () => { const p = await import('/app/plan.js'), s = await S.find('settings', 'main'); return (await S.all('deck')).map(d => [d.name, p.rulesFor(d, s).limit]).sort(); });
+  const box = (l, v) => A.evaluate(([l, v]) => { [...document.querySelectorAll('label')].find(x => x.firstChild.textContent === l).querySelector('input').value = v; }, [l, v]), limits = () => A.evaluate(async () => { const p = await import('/app/plan.js'); return (await S.all('deck')).map(d => [d.name, p.rulesFor(d).limit]).sort(); });
   assert.deepEqual(await limits(), [['Spanish', 5], ['Torts', 10]]); await A.see('Together: up to 15 new cards');
-  await box('Other decks', '2.5'); await A.tap('Save limits'); await A.see('whole number'); await box('Other decks', '3'); await box('Torts', '13'); await A.tap('Save limits'); await A.see('Together: up to 16 new cards'); assert.deepEqual(await limits(), [['Spanish', 3], ['Torts', 13]]);
-  await box('Torts', ''); await box('Spanish', '1'); await A.tap('Save limits'); await A.see('Together: up to 11 new cards'); assert.deepEqual(await limits(), [['Spanish', 1], ['Torts', 10]]); await shot(A, 'settings');
-  await A.open('deck-edit/law'); await A.evaluate(() => { const t = document.querySelector('.tick input'); if (!t.checked) throw new Error('should be on'); t.click(); }); await A.tap('Save deck'); await A.until(async () => (await S.find('deck', 'law')).oneBlankADay === false);
-  await A.open('deck-edit/law'); await A.evaluate(() => { const t = document.querySelector('.tick input'); if (t.checked) throw new Error('should be off'); t.click(); }); await A.tap('Save deck'); await A.until(async () => (await S.find('deck', 'law')).oneBlankADay === true);
+  await box('Spanish', '2.5'); await A.tap('Save limits'); await A.see('whole number'); await box('Spanish', '3'); await box('Torts', '13'); await A.tap('Save limits'); await A.see('Together: up to 16 new cards'); assert.deepEqual(await limits(), [['Spanish', 3], ['Torts', 13]]);
+  await box('Torts', ''); await A.tap('Save limits'); await A.see('whole number'); await box('Torts', '10'); await box('Spanish', '1'); await A.tap('Save limits'); await A.see('Together: up to 11 new cards'); assert.deepEqual(await limits(), [['Spanish', 1], ['Torts', 10]]); await shot(A, 'settings');
+  await A.open('deck-edit/law'); await A.evaluate(() => { const t = document.querySelector('.tick input'); if (!t.checked) throw new Error('should be on'); t.click(); }); await A.tap('Save deck'); await A.until(async () => (await S.find('deck', 'law')).oneBlankADay === false); await A.until(() => document.querySelector('main').dataset.screen === 'deck/law');
+  await A.open('deck-edit/law'); await A.evaluate(() => { const t = document.querySelector('.tick input'); if (t.checked) throw new Error('should be off'); t.click(); }); await A.tap('Save deck'); await A.until(async () => (await S.find('deck', 'law')).oneBlankADay === true); await A.until(() => document.querySelector('main').dataset.screen === 'deck/law');
   await A.open('deck/es'); await A.see('because of the daily limit'); await A.evaluate(() => { [...document.querySelectorAll('button')].find(b => /^Review \d/.test(b.textContent)).click(); }); await A.until(() => location.hash === '#/study/es'); await A.see('· Spanish');
   const mix = await A.evaluate(async () => { const f = async o => { const t = await T.today(o); return [t.fresh, [...new Set(t.queue.map(c => c.item.deck))].sort()]; }; return [await f(['es']), await f(['law']), await f(['es', 'law'])]; });
   assert(mix[0][0] <= 1); assert.deepEqual([mix[0][1], mix[1][1], mix[2][1]], [['es'], ['law'], ['es', 'law']]);
   await A.open(''); await A.evaluate(() => { document.querySelector('details').open = true; }); await A.tap('Torts'); await A.tap('Review these'); await A.until(() => location.hash === '#/study/law'); await A.see('· Torts');
-  step('limits can be changed for law, other or single decks, and one blank a day switched off; study one deck, or mix the ones you choose');
+  step('the limit of each deck can be changed, and one blank a day switched off; study one deck, or mix the ones you choose');
+
+  // An exam date, from the deck form to the deck and Today screens
+  const date = v => A.evaluate(v => { document.querySelector('input[type=date]').value = v; }, v);
+  await A.evaluate(() => S.save(Array.from({ length: 40 }, (_, i) => ({ type: 'item', ref: 'e' + i, set: { deck: 'law', layout: 'basic', fields: { front: { text: 'e' + i }, back: { text: 'a' } } } }))));
+  await A.open('deck-edit/law'); await A.see('Exam date'); await date('2027-03-10'); await A.tap('Save deck'); await A.see('Choose an exam date after today'); await date('2027-03-13'); await shot(A, 'deck-form'); await A.tap('Save deck');
+  await A.see('Exam on March 13, 2027, in 3 days.'); await A.see('raised from your limit of 10'); await shot(A, 'exam'); const planned = await A.evaluate(async () => (await T.today()).exams.get('law'));
+  assert(planned.perDay > 10 && planned.left > 38, JSON.stringify(planned)); await A.open(''); await A.see(`Torts: up to ${planned.perDay} new cards a day, for the exam on March 13, 2027.`); await shot(A, 'today-exam');
+  await A.evaluate(() => at('2027-03-13T12:00')); await A.open('deck/law'); await A.see('The exam is today.'); await A.evaluate(() => at('2027-03-14T12:00')); await A.open(''); await A.open('deck/law'); await A.see('The exam was on March 13, 2027.');
+  await A.open('deck-edit/law'); await A.tap('Save deck'); await A.until(() => document.querySelector('main').dataset.screen === 'deck/law'); await A.see('The exam was on'); await A.open('deck-edit/law'); await date(''); await A.tap('Save deck'); await A.until(async () => (await S.find('deck', 'law')).examDate === null); await A.until(() => !document.body.innerText.includes('The exam was')); await A.evaluate(() => at('2027-03-10T12:00'));
+  step('an exam date can be set, moved past and cleared; the deck and Today say when it raises the limit');
 
   // Two devices
   const B = await device({ width: 1200, height: 850 }), give = async (x, y) => y.evaluate(l => S.merge(l, true), await x.evaluate(() => S.allChanges()));

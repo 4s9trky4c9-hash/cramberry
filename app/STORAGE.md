@@ -8,11 +8,11 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 
 | Change | About | Keys |
 |---|---|---|
-| `deck` | a deck | `name`, `subject`, `examDate`, `newPerDay` (`null`: the usual limit), `oneBlankADay` (on unless `false`), `deleted` |
+| `deck` | a deck | `name`, `subject`, `examDate`, `newPerDay` (5 if missing), `oneBlankADay` (on unless `false`), `deleted` |
 | `layout` | a deck's own fields, and which combinations become cards | `name`, `deck`, `fields`, `cards`, `deleted` |
 | `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `deleted` |
 | `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null` |
-| `settings` | `main` | `newPerDayLaw`, `newPerDayOther`: the usual limits |
+| `settings` | `main` | nothing yet |
 | `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms` |
 
 `day` is the study day, which runs from 4 a.m. to 4 a.m. in the device's own time zone.
@@ -46,9 +46,13 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 - **Method:** FSRS-6 with its standard values and a 90% target. `tests/fsrs-reference.json` holds results from the official library (ts-fsrs, MIT licence) that ours must match. The schedule is always worked out from the reviews, so the method can change later without touching stored data.
 - **"Again"** brings a card back the same day until it is remembered.
-- **New cards:** each deck has its own daily limit: 10 for decks whose subject has the word "Law", 5 for others, unless changed. Decks take turns.
+- **New cards:** each deck has its own daily limit, set when the deck is made. The "Law" preset suggests 10; the usual is 5. Only the number is stored, and the subject plays no part. Decks take turns.
 - **Related cards:** one card per entry per day. The one most at risk of being forgotten goes first. A deck can switch this off for blanks; the two directions of a card always stay apart.
-- **For exam date mode, later:** `rulesFor` in `plan.js` is the one place that decides a deck's limit and whether its blanks stay apart. It is given the whole deck, `examDate` included, so it can relax both as the date comes close. No storage change is needed.
+- **Exam dates:** the goal is to start every card a week before the exam and use that week for review.
+  - The deck's limit is the normal pace. It rises, to at most double, when that is needed to keep the last week free. It goes higher only if cards would otherwise miss the exam altogether. The app says when it has raised it.
+  - A passage gets more than one new blank a day only if it would run out of days. The two directions of a card always stay apart; if one cannot start in time, the deck says so.
+  - Pacing stops on the exam day. A limit of 0 keeps new cards off, exam or not.
+  - Nothing about the pace is stored: it is worked out each day from the date and what is left.
 - **Only flashcard reviews move the schedule for now.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).
 
 ## Sync and backup

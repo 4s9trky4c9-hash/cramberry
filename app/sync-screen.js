@@ -4,9 +4,9 @@ import * as Sync from './sync.js';
 import { exportBackup, importBackup } from './backup.js';
 import { dayOf } from './format.js';
 import { h, toast, act, button, section, rows, count, field } from './ui.js';
-import { allDecks } from './decks.js';
+import { allDecks, limitBox, readLimit } from './decks.js';
 import { installed, version } from './install.js';
-import { LIMITS, usualLimit, rulesFor } from './plan.js';
+import { rulesFor } from './plan.js';
 
 let render;
 export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, h('h1', {}, 'Settings')), await viewStudy(), await viewSync(), await viewBackup(), await viewDevice()]; }
@@ -18,23 +18,15 @@ async function viewDevice() {
 }
 
 async function viewStudy() {
-  const [settings, decks] = await Promise.all([S.find('settings', 'main'), allDecks()]);
-  const number = (value, usual) => h('input', { type: 'number', inputMode: 'numeric', min: 0, max: 999, value: value ?? '', placeholder: usual == null ? null : `${usual} (usual)` });
-  const law = number(settings?.newPerDayLaw ?? LIMITS.law), other = number(settings?.newPerDayOther ?? LIMITS.other), own = decks.map(d => [d, number(d.newPerDay, usualLimit(d, settings))]);
-  const read = (box, empty) => {
-    const n = Number(box.value); if (!box.validity.badInput && box.value.trim() === '' && empty !== undefined) return empty;
-    if (box.value.trim() === '' || !Number.isInteger(n) || n < 0 || n > 999) throw new Error('Write a whole number from 0 to 999');
-    return n;
-  };
-  return section('New cards a day', field('Law decks', law), field('Other decks', other),
-    h('p', { className: 'dim' }, 'A deck counts as law when its subject has the word "Law" in it.'),
-    decks.length > 0 && h('details', { open: decks.some(d => d.newPerDay != null) }, h('summary', {}, 'Set a different limit for one deck'), own.map(([d, box]) => field(d.name, box)), h('p', { className: 'dim' }, 'Leave a box empty to use the usual limit.')),
-    decks.length > 0 && h('p', {}, `Together: up to ${count(decks.reduce((n, d) => n + rulesFor(d, settings).limit, 0), 'new card')} a day. Each one means several reviews over the next weeks.`),
-    h('p', { className: 'dim' }, 'A study day ends at 4 a.m.'),
+  const decks = await allDecks(), own = decks.map(d => [d, limitBox(rulesFor(d).limit)]);
+  if (!decks.length) return section('New cards a day', h('p', { className: 'dim' }, 'Each deck has its own limit, set when you make the deck. A study day ends at 4 a.m.'));
+  return section('New cards a day', own.map(([d, box]) => field(d.name, box)),
+    h('p', {}, `Together: up to ${count(decks.reduce((n, d) => n + rulesFor(d).limit, 0), 'new card')} a day. Each one means several reviews over the next weeks.`),
+    h('p', { className: 'dim' }, 'An exam date can raise a deck\'s number for a while. A study day ends at 4 a.m.'),
     h('div', { className: 'row' }, button('Save limits', async () => {
-      const set = { newPerDayLaw: read(law), newPerDayOther: read(other) }, changes = [{ type: 'settings', ref: 'main', set }];
-      for (const [d, box] of own) { const n = read(box, null); if (n !== (d.newPerDay ?? null)) changes.push({ type: 'deck', ref: d.id, set: { newPerDay: n } }); }
-      await S.save(changes); await render(); toast('Limits saved.');
+      const changes = own.map(([d, box]) => [d, readLimit(box)]).filter(([d, n]) => n !== rulesFor(d).limit).map(([d, n]) => ({ type: 'deck', ref: d.id, set: { newPerDay: n } }));
+      if (changes.length) await S.save(changes);
+      await render(); toast('Limits saved.');
     })));
 }
 
