@@ -77,12 +77,13 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 ### Going live
 
-1. The owner confirms the "days later" check on the iPhone and the Mac. **Nothing goes to `main` before that.**
-2. The owner deletes the old test sync repository and cancels its access keys, then creates a new, empty, private repository for the real app, with one access key per device limited to it. Walk them through both, one step at a time.
-3. Put this branch on `main`. GitHub Pages publishes it within a few minutes.
-4. On each device, open `https://4s9trky4c9-hash.github.io/cramberry/app/` (with the last slash), install it, and open the installed app. Settings should say it opens offline.
-5. Try it with sample cards first: tapping blanks, reviewing offline, saving a backup, typing answers with the phone's keyboard, sync both ways with the real GitHub. **No new features until the owner has tested all this on the iPhone and the Mac.**
-6. Keep the test page until then. In Chrome or Edge, do **not** choose to clear its data when removing it: the app shares its address, so its cards would go too.
+The owner decided on 31 December 2026 to go live before the "days later" check of the test page (from January 2), because sync and backups cover that risk.
+
+1. The app is at `https://4s9trky4c9-hash.github.io/cramberry/app/` (with the last slash). It has its own empty, private sync repository, and one access key per device limited to it.
+2. The owner tries it with sample cards on the iPhone and the Mac first. Real cards come after that trial. No new features until then.
+3. For the first week, a backup is saved after each session.
+4. The test page, its sync repository and its access keys stay as they are until the check on January 2. After that, the owner deletes the old repository and cancels its keys.
+5. In Chrome or Edge, do **not** choose to clear data when removing the test page: the app shares its address, so its cards would go too.
 
 ## Later
 

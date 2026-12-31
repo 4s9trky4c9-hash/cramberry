@@ -11,6 +11,6 @@ A small test page, not the study app. It checks installing, offline use, storage
 
 Test: `node tests/e2e.js` (needs Playwright). To release a change, raise `VERSION` in both `sw.js` and `app.js`.
 
-The real app is being built in `app/`, separately from the test page. How it stores cards: `app/STORAGE.md`. **Before every push, run all six test suites: `node tests/all.js`** (about a minute). To run one: `storage`, `sync`, `cards`, `study`, `install` or `e2e`, for example `node tests/study.js`. All but `e2e` run in Chromium and in WebKit, the engine family Safari uses (on Ubuntu: `apt-get install gir1.2-webkit2-4.1 python3-gi xvfb xdotool`).
+The real app is in `app/`, separately from the test page, and opens at `https://4s9trky4c9-hash.github.io/cramberry/app/`. How it stores cards: `app/STORAGE.md`. **Before every push, run all six test suites: `node tests/all.js`** (about a minute). To run one: `storage`, `sync`, `cards`, `study`, `install` or `e2e`, for example `node tests/study.js`. All but `e2e` run in Chromium and in WebKit, the engine family Safari uses (on Ubuntu: `apt-get install gir1.2-webkit2-4.1 python3-gi xvfb xdotool`).
 
 To release a change to the app: run `node tests/stamp.js` (it lists the app's files and gives the version a new name), run all the tests, then put it on `main`. Devices offer the update the next time they are opened.

@@ -111,7 +111,7 @@ suite(__filename, async ({ browser, url, step }) => {
   // ---- Leaving, deleting ----
   await A.open('item/pic'); await A.fill('Front', 'changed'); await A.evaluate(() => { window.say = false; location.hash = '#/'; }); await A.until(() => window.asked.some(a => /without saving/.test(a))); assert.equal(await A.evaluate(() => location.hash + [...document.querySelectorAll('textarea')][0].value), '#/item/picchanged');
   await A.evaluate(() => { window.say = true; location.hash = '#/'; }); await A.at(''); step('asks before leaving with unsaved typing');
-  await A.open('item/pic'); await A.tap('Delete'); await A.see('Deleted.'); assert(!(await A.items()).some(x => x.id === 'pic')); await A.tap('Undo'); await A.at('item/pic'); assert((await A.items()).some(x => x.id === 'pic'));
+  await A.open('item/pic'); await A.tap('Delete'); await A.see('Deleted.'); await A.at('deck/es'); assert(!(await A.items()).some(x => x.id === 'pic')); await A.tap('Undo'); await A.at('item/pic'); assert((await A.items()).some(x => x.id === 'pic'));
   await A.open('deck-edit/es'); await A.tap('Delete deck'); await A.see('Deck deleted'); await A.at('library'); await A.gone('Spanish'); await A.tap('Undo'); await A.at('deck/es'); await A.see('picture'); step('deleting a card or deck can be undone');
   // ---- Trash ----
   await A.evaluate(async () => { await S.remove('item', 'pic'); await S.save([{ type: 'item', ref: 'pic', set: { notes: 'edited on another device', fields: { front: { text: 'picture, reworded' }, back: { text: 'b' } } } }]); });
