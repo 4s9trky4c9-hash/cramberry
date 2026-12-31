@@ -3,6 +3,7 @@ import { $, h, toast, leave } from './ui.js';
 import { settingsScreen } from './sync-screen.js';
 import { todayScreen, studyScreen } from './study.js';
 import { library, deckScreen, deckForm, toFinish } from './decks.js';
+import { takeOver, setUp } from './install.js';
 import { trashScreen } from './trash.js';
 import { quickAdd, editor } from './editor.js';
 
@@ -12,7 +13,6 @@ const SCREENS = {
 };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', d); s.append(p); return s; };
 const link = (to, label, d, cls) => h('a', { href: '#' + to, className: cls || '', 'aria-label': label }, icon(d), !cls && label);
-$('nav').append(link('/', 'Today', 'M3 11l9-7 9 7v9H3z'), link('/quick', 'Quick add', 'M12 5v14M5 12h14', 'add'), link('/library', 'Library', 'M3 4h18v16H3z M3 9h18'));
 
 const address = () => location.hash.replace(/^#\/?/, '');
 let turn = 0, shown = null;
@@ -27,12 +27,18 @@ async function render() {
   shown = here; leave.fresh = false;
 }
 const draw = () => render().catch(e => { console.error(e); toast(e.message || 'Something went wrong'); });
-addEventListener('hashchange', () => {
-  if (leave.dirty?.()) {
-    if (address() === shown) return;
-    if (!confirm('Leave without saving what you typed?')) { history.replaceState(null, '', '#/' + shown); return; }
-  }
-  leave.dirty = null; draw();
-});
-addEventListener('beforeunload', e => { if (leave.dirty?.()) e.preventDefault(); });
-draw();
+function start() {
+  $('nav').append(link('/', 'Today', 'M3 11l9-7 9 7v9H3z'), link('/quick', 'Quick add', 'M12 5v14M5 12h14', 'add'), link('/library', 'Library', 'M3 4h18v16H3z M3 9h18'));
+  addEventListener('hashchange', () => {
+    if (leave.dirty?.()) {
+      if (address() === shown) return;
+      if (!confirm('Leave without saving what you typed?')) { history.replaceState(null, '', '#/' + shown); return; }
+    }
+    leave.dirty = null; draw();
+  });
+  addEventListener('beforeunload', e => { if (leave.dirty?.()) e.preventDefault(); });
+  draw();
+  setUp().catch(e => console.error(e));
+}
+// Without this app's own bar, the page around this script is the Stage 1 test page.
+if ($('nav')) start(); else takeOver();

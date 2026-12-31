@@ -5,10 +5,17 @@ import { exportBackup, importBackup } from './backup.js';
 import { dayOf } from './format.js';
 import { h, toast, act, button, section, rows, count, field } from './ui.js';
 import { allDecks } from './decks.js';
+import { installed, version } from './install.js';
 import { LIMITS, usualLimit, rulesFor } from './plan.js';
 
 let render;
-export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, h('h1', {}, 'Settings')), await viewStudy(), await viewSync(), await viewBackup()]; }
+export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, h('h1', {}, 'Settings')), await viewStudy(), await viewSync(), await viewBackup(), await viewDevice()]; }
+
+async function viewDevice() {
+  const [v, kept] = await Promise.all([version(), navigator.storage?.persisted?.()]);
+  return section('This device', rows([['Installed as an app', installed() ? 'yes' : 'no'], ['Opens offline', v ? 'yes' : 'not yet'], ['Browser keeps the cards', kept ? 'permanently' : 'not promised'], ['Version', v || 'unknown']]),
+    !kept && h('p', { className: 'dim' }, 'This browser may clear the cards if space runs low. Use the installed app, sync, and keep backups.'));
+}
 
 async function viewStudy() {
   const [settings, decks] = await Promise.all([S.find('settings', 'main'), allDecks()]);
@@ -30,6 +37,9 @@ async function viewStudy() {
       await S.save(changes); await render(); toast('Limits saved.');
     })));
 }
+
+const size = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' KB';
+const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // ---- Sync ----
 let pending = null, replacing = false, report = '';

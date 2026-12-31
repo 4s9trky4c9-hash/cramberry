@@ -66,19 +66,19 @@ async function suite(file, test) {
     const codes = await Promise.all(Object.keys(engines).map(run));
     process.exit(codes.some(c => c) ? 1 : 0);
   }
-  const root = path.join(__dirname, '..', 'app'), types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+  const root = path.join(__dirname, '..', 'app'), types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', wav: 'audio/wav', webmanifest: 'application/manifest+json' };
   const extra = {}; // tests can add their own addresses
   const server = require('http').createServer((q, r) => {
     const p = q.url.split('?')[0];
     for (const k in extra) if (p.startsWith(k)) return extra[k](q, r);
     if (p === '/app/blank') return r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>t</title>');
-    fs.readFile(path.join(root, p === '/app/' ? 'index.html' : path.basename(p)), (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': types[p.split('.').pop()] || 'text/html' }).end(d));
+    fs.readFile(path.join(root, p === '/app/' ? 'index.html' : path.normalize(p).replace(/^\/(app\/)?/, '')), (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': types[p.split('.').pop()] || 'text/html' }).end(d));
   });
   await new Promise(r => server.listen(0, r));
   let browser, code = 0;
   try {
     browser = await engines[which](); console.log(browser.name);
-    await test({ browser, url: `http://localhost:${server.address().port}/app/`, extra, step: m => console.log('ok  ' + m) });
+    await test({ types, browser, url: `http://localhost:${server.address().port}/app/`, extra, step: m => console.log('ok  ' + m) });
   } catch (e) { console.log('FAILED', e); code = 1; }
   await browser?.close(); process.exit(code);
 }

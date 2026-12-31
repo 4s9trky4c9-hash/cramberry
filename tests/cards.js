@@ -138,7 +138,7 @@ suite(__filename, async ({ browser, url, step }) => {
   step(real ? 'real touch: tapping marks, neighbours join, every word is at least 44 px' : 'taps mark words and neighbours join (simulated touch)');
   await P.tap('Save'); await P.see('Saved: 5 cards.');
   await P.tap('Quick add'); await P.at('quick'); await P.tap('Book vocabulary'); await P.tap('Save, finish later'); await P.see('Write the word or question first');
-  await P.fill('Word or question', 'lugubrious'); await P.fill('Title', 'Sample book'); await P.fill('Page or place', '87'); await shot(P, 'quick'); await P.tap('Save, finish later'); await P.see('Saved under "To finish"');
+  await P.fill('Word or question', 'lugubrious'); await P.fill('Title', 'Sample book'); await P.fill('Page or place', '87'); await shot(P, 'quick'); await P.tap('Save, finish later'); await P.see('Saved under "To finish"'); await P.until(() => document.querySelector('[data-first]')?.value === '');
   assert.deepEqual(await P.evaluate(() => [...document.querySelectorAll('.source input, .big')].map(x => x.value).concat(document.querySelector('.pills [aria-pressed=true]').textContent)), ['', 'Sample book', '', 'Book vocabulary']);
   await P.open(''); await P.see('To finish: 1 card'); await shot(P, 'library'); await P.open('finish'); await P.see('lugubrious'); await P.evaluate(() => document.querySelector('.items a').click()); await P.see('Edit card'); await P.fill('Back', 'very sad'); await P.tap('Save'); await P.see('Saved: 1 card.');
   await P.open('finish'); await P.see('Nothing left to finish'); step('quick add: remembers deck and book, waits under "To finish", then becomes a card');

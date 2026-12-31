@@ -61,6 +61,23 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - Files are only added, never overwritten. A sync that is interrupted continues next time.
 - A backup file holds every change, picture and sound. It is **not encrypted**, and never holds the access key or passphrase. Restoring only adds what is missing.
 
+## Installing and offline use
+
+`sw.js` keeps the app's files on the device, `install.js` handles installing and updates. Test: `node tests/install.js`.
+
+- **The app lives at `/cramberry/app/`**, beside the Stage 1 test page, with its own database (`cramberry-app`) and offline copy (`app-cramberry-…`).
+- **The test page is not changed.** Its offline copy answers for the app's address in a browser that has opened it. The app notices that, saves its own copy and loads again. After that it answers for itself.
+- **A new version is used only when complete:** each file must match its fingerprint in `sw.js`. It then waits for a tap on "Update now".
+
+### Going live
+
+1. The owner confirms the "days later" check on the iPhone and the Mac. **Nothing goes to `main` before that.**
+2. The owner creates a new, empty, private repository for sync, and one access key per device limited to it.
+3. Put this branch on `main`. GitHub Pages publishes it within a few minutes.
+4. On each device, open `https://4s9trky4c9-hash.github.io/cramberry/app/` (with the last slash), install it, and open the installed app. Settings should say it opens offline.
+5. Try it with sample cards first: tapping blanks, reviewing offline, saving a backup, sync both ways with the real GitHub.
+6. Keep the test page until then. In Chrome or Edge, do **not** choose to clear its data when removing it: the app shares its address, so its cards would go too.
+
 ## Later
 
 - **Erase old deleted items for good**, mainly pictures and sounds, so the sync data does not grow forever. No format change is needed: each picture or sound is its own sync file, and an "erase" can be a new kind of change so that another device does not upload the file again. Two things to solve then: GitHub keeps old versions of deleted files, so shrinking the repository also means replacing its history; and a file may only go when no other item, or older version worth keeping, uses it. Hard to reverse, so ask first and suggest a backup.
