@@ -105,7 +105,7 @@ export async function editor({ id, deck }) {
     h('a', { className: 'back', href: '#/deck/' + place.value }, '‹ ' + (decks.find(d => d.id === place.value)?.name || 'Deck')), h('h1', {}, id ? 'Edit card' : 'Add a card'),
     custom ? h('p', { className: 'dim' }, custom.name) : pills('Kind of card', TYPES, type, pick), main, field('Deck', place), more,
     h('div', { className: 'row' }, id ? [close, button('Delete', async () => {
-      if (!confirm('Delete this and every card made from it?')) return;
+      if (!confirm('Delete this and every card made from it? You can restore it from the Trash.')) return;
       await S.remove('item', id); leave.dirty = null; go('/deck/' + item.deck);
       toast('Deleted.', async () => { await S.restore('item', id); go('/item/' + id); });
     })] : [next, close]));

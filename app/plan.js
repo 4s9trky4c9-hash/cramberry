@@ -2,7 +2,14 @@
 import { BUILT_IN, cardsOf } from './cards.js';
 import { stateOf, recall, daysBetween } from './schedule.js';
 
-export const NEW_PER_DAY = 5;
+// ---- Each deck's rules ----
+export const LIMITS = { law: 10, other: 5 };
+export const isLaw = deck => /\blaw\b/i.test(deck.subject || '');
+export const usualLimit = (deck, settings) => isLaw(deck) ? settings?.newPerDayLaw ?? LIMITS.law : settings?.newPerDayOther ?? LIMITS.other;
+// limit: new cards a day. apart: only one blank per passage a day.
+// The one place that decides both, so exam date mode can later relax them here as deck.examDate comes close.
+export const rulesFor = (deck, settings) => ({ limit: deck.newPerDay ?? usualLimit(deck, settings), apart: deck.oneBlankADay !== false });
+const USUAL = { limit: LIMITS.other, apart: true };
 
 function shuffle(list, random) {
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
@@ -21,22 +28,33 @@ function spread(many, few) {
   return out;
 }
 
+// Moves cards so that two from the same entry are not close together, where there are others to put between.
+function apartInQueue(list, gap = 5) {
+  const left = [...list], out = [];
+  while (left.length) {
+    const near = new Set(out.slice(-gap).map(c => c.item.id)), i = left.findIndex(c => !near.has(c.item.id));
+    out.push(...left.splice(Math.max(0, i), 1));
+  }
+  return out;
+}
+
 // items: newest first, as storage gives them. progress: card id -> its reviews. paused: card id -> day or "always".
-// only: ids of the decks to study, or null for all.
+// rules: deck id -> { limit, apart }. only: ids of the decks to study, or null for all.
 // Returns { queue: [{ id, item, card, state }], due, fresh, capped, related }.
-//   capped: new cards left for later days by the daily cap
+//   capped: new cards left for later days by a deck's daily limit
 //   related: cards left for later because another card from the same entry is today's
-export function plan({ items, layouts, progress, paused = new Map(), today, newPerDay = NEW_PER_DAY, only = null, random = Math.random }) {
-  const seen = new Map(); let started = 0;
+export function plan({ items, layouts, progress, paused = new Map(), today, rules = new Map(), only = null, random = Math.random }) {
+  const seen = new Map(), started = new Map(), deckOf = new Map(items.map(i => [i.id, i.deck]));
   for (const [id, log] of progress) {
     const state = stateOf(log); if (!state) continue;
-    if (state.first === today) started++;
-    if (state.day === today) { const item = id.split('/')[0]; seen.set(item, (seen.get(item) || new Set()).add(id)); }
+    const item = id.split('/')[0], deck = deckOf.get(item);
+    if (state.first === today) started.set(deck, (started.get(deck) || 0) + 1);
+    if (state.day === today) seen.set(item, (seen.get(item) || new Set()).add(id));
   }
   const due = [], fresh = new Map(); let related = 0;
   for (const item of [...items].reverse()) {
     if (only && !only.has(item.deck)) continue;
-    const was = seen.get(item.id), dueHere = [], freshHere = [];
+    const was = seen.get(item.id); let dueHere = [], freshHere = [];
     for (const card of cardsOf(item, BUILT_IN[item.layout] || layouts.get(item.layout))) {
       const p = paused.get(card.id); if (p === 'always' || p > today) continue;
       const state = stateOf(progress.get(card.id));
@@ -45,16 +63,27 @@ export function plan({ items, layouts, progress, paused = new Map(), today, newP
     }
     // One card per entry a day, so one side or blank does not give away another. Only a card already
     // started today may come back. Otherwise the one most at risk of being forgotten goes first.
-    if (was) { const back = dueHere.filter(c => was.has(c.id)); due.push(...back); related += dueHere.length - back.length + freshHere.length; continue; }
-    if (dueHere.length) due.push(dueHere.sort((a, b) => a.r - b.r)[0]);
-    else if (freshHere.length) fresh.set(item.deck, [...(fresh.get(item.deck) || []), freshHere[0]]);
-    related += Math.max(0, dueHere.length + freshHere.length - 1);
+    // A deck can allow several blanks a day; the two directions of a card always stay apart.
+    if (item.layout !== 'cloze' || (rules.get(item.deck) || USUAL).apart) {
+      const all = dueHere.length + freshHere.length;
+      if (was) { dueHere = dueHere.filter(c => was.has(c.id)); freshHere = []; }
+      else if (dueHere.length) { dueHere = [dueHere.sort((a, b) => a.r - b.r)[0]]; freshHere = []; }
+      else freshHere = freshHere.slice(0, 1);
+      related += all - dueHere.length - freshHere.length;
+    }
+    due.push(...dueHere);
+    if (freshHere.length) fresh.set(item.deck, [...(fresh.get(item.deck) || []), freshHere]);
   }
   // Most at risk first, in case the session is cut short, but mixed so decks and topics alternate.
   due.sort((a, b) => a.r - b.r); const mixed = [];
   for (let i = 0; i < due.length; i += 20) mixed.push(...shuffle(due.slice(i, i + 20), random));
-  const waiting = inTurn([...fresh.values()]), room = Math.max(0, newPerDay - started), now = waiting.slice(0, room);
-  return { queue: spread(mixed, now), due: due.length, fresh: now.length, capped: waiting.length - now.length, related };
+  // Each deck has its own limit. Entries, and then decks, take turns.
+  let capped = 0;
+  const now = inTurn([...fresh].map(([deck, entries]) => {
+    const waiting = inTurn(entries), room = Math.max(0, (rules.get(deck) || USUAL).limit - (started.get(deck) || 0));
+    capped += Math.max(0, waiting.length - room); return waiting.slice(0, room);
+  }));
+  return { queue: apartInQueue(spread(mixed, now)), due: due.length, fresh: now.length, capped, related };
 }
 
 // About how long it takes, from the owner's own recent reviews once there are some.

@@ -1,0 +1,37 @@
+// Deleted decks and cards, and bringing them back. Nothing is ever erased here.
+import * as S from './store.js';
+import { h, toast, button, count, field } from './ui.js';
+import { allDecks, summary, layoutOf, back } from './decks.js';
+
+const when = t => new Date(t).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+
+// Everything the deleted copy holds, including edits another device made without knowing it was deleted.
+function contents(item, layouts) {
+  const names = new Map(layoutOf(item, layouts)?.fields.map(f => [f.id, f.name]));
+  const text = f => (f.parts ? f.parts.map(p => p.blank ? `[${p.text}]` : p.text).join('') : f.text || '') + (f.image ? ' (picture)' : '') + (f.sound ? ' (sound)' : '');
+  const rows = [...Object.entries(item.fields || {}).map(([k, f]) => [names.get(k) || k, text(f)]), ['Example', item.example], ['Notes', item.notes], ['Tags', item.tags?.join(', ')], ['Source', [item.source?.title, item.source?.place].filter(Boolean).join(', ')]];
+  return h('details', {}, h('summary', {}, 'Show what is in it'), rows.filter(r => r[1]?.trim()).map(([k, v]) => [h('p', { className: 'dim' }, k), h('p', { className: 'whole' }, v)]));
+}
+
+export async function trashScreen(render) {
+  const [all, layouts, decks] = await Promise.all([S.trash(), S.layouts(), allDecks()]);
+  const names = new Map(decks.map(d => [d.id, d.name])), list = all.filter(t => t.type === 'deck' || t.type === 'item');
+  const gone = new Map(list.filter(t => t.type === 'deck').map(t => [t.record.id, t.record.name]));
+  const entry = t => {
+    const r = t.record, isDeck = t.type === 'deck', home = names.get(r.deck);
+    // An item whose deck is gone too needs another deck, or its own deck restored first.
+    const place = !isDeck && !home && decks.length ? h('select', {}, h('option', { value: '' }, 'Choose a deck'), decks.map(d => h('option', { value: d.id }, d.name))) : null;
+    const restore = button('Restore', async () => {
+      if (place && !place.value) throw new Error('Choose a deck for it, or restore its old deck first');
+      await S.restore(t.type, r.id, place?.value || undefined); await render();
+      toast(isDeck ? `Restored "${r.name}".` : `Restored to "${home || names.get(place.value)}".`);
+    });
+    return h('li', { className: 'card' }, h('div', { className: 'head' }, h('div', {}, h('p', { className: 'clip' }, isDeck ? r.name : summary(r)),
+      h('p', { className: 'dim' }, (isDeck ? `Deck with ${count(t.items, 'entry', 'entries')}` : home || (gone.has(r.deck) ? `${gone.get(r.deck)}, also deleted` : 'Its deck is not here')) + ` · deleted ${when(t.deletedAt)}`)), restore),
+      place && field('Its deck was deleted too. Restore it to', place), !isDeck && contents(r, layouts));
+  };
+  const box = h('ul', { className: 'items' }), more = button('Show more', () => add()); let at = 0;
+  const add = () => { box.append(...list.slice(at, at + 50).map(entry)); at += 50; more.hidden = at >= list.length; }; add();
+  return [h('div', { className: 'one' }, back('/library', 'Library'), h('h1', {}, 'Trash'),
+    h('p', { className: 'dim' }, list.length ? 'Restoring brings back the cards with their reviews. Nothing is erased from here on its own.' : 'The Trash is empty.'), box, more)];
+}

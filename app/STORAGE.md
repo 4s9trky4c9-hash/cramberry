@@ -8,11 +8,11 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 
 | Change | About | Keys |
 |---|---|---|
-| `deck` | a deck | `name`, `subject`, `examDate`, `deleted` |
+| `deck` | a deck | `name`, `subject`, `examDate`, `newPerDay` (`null`: the usual limit), `oneBlankADay` (on unless `false`), `deleted` |
 | `layout` | a deck's own fields, and which combinations become cards | `name`, `deck`, `fields`, `cards`, `deleted` |
 | `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `deleted` |
 | `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null` |
-| `settings` | `main` | `newPerDay` |
+| `settings` | `main` | `newPerDayLaw`, `newPerDayOther`: the usual limits |
 | `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms` |
 
 `day` is the study day, which runs from 4 a.m. to 4 a.m. in the device's own time zone.
@@ -34,7 +34,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 ## Screens
 
-`app.js` picks the screen, `decks.js` has the library and decks, `editor.js` quick add and the card editor, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
+`app.js` picks the screen, `decks.js` has the library and decks, `trash.js` the Trash, `editor.js` quick add and the card editor, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
 
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
@@ -46,8 +46,9 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 - **Method:** FSRS-6 with its standard values and a 90% target. `tests/fsrs-reference.json` holds results from the official library (ts-fsrs, MIT licence) that ours must match. The schedule is always worked out from the reviews, so the method can change later without touching stored data.
 - **"Again"** brings a card back the same day until it is remembered.
-- **New cards:** a daily limit for all decks together (5 unless changed), taking decks in turn.
-- **Related cards:** one card per entry per day. The one most at risk of being forgotten goes first.
+- **New cards:** each deck has its own daily limit: 10 for decks whose subject has the word "Law", 5 for others, unless changed. Decks take turns.
+- **Related cards:** one card per entry per day. The one most at risk of being forgotten goes first. A deck can switch this off for blanks; the two directions of a card always stay apart.
+- **For exam date mode, later:** `rulesFor` in `plan.js` is the one place that decides a deck's limit and whether its blanks stay apart. It is given the whole deck, `examDate` included, so it can relax both as the date comes close. No storage change is needed.
 - **Only flashcard reviews move the schedule for now.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).
 
 ## Sync and backup

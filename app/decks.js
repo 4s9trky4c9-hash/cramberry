@@ -10,15 +10,15 @@ export const summary = item => {
   const f = item.fields || {}, first = f.front || f.passage || Object.values(f)[0] || {};
   return (first.parts ? first.parts.map(p => p.text).join('') : first.text || '').trim() || '(no text)';
 };
-const layoutOf = (item, layouts) => BUILT_IN[item.layout] || layouts.get(item.layout);
-const back = (to, label) => h('a', { className: 'back', href: '#' + to }, '‹ ' + label);
+export const layoutOf = (item, layouts) => BUILT_IN[item.layout] || layouts.get(item.layout);
+export const back = (to, label) => h('a', { className: 'back', href: '#' + to }, '‹ ' + label);
 
-export const deckTile = (d, note) => h('a', { className: 'tile', href: '#/deck/' + d.id }, h('span', {}, d.name), h('span', { className: 'dim' }, note));
+export const deckTile = (d, note) => h('a', { className: 'tile', href: '#/deck/' + d.id }, h('span', {}, d.name), h('span', { className: 'dim' }, note)); // one deck in a list
 export const unfinishedCount = (items, layouts) => items.filter(i => isUnfinished(i, layoutOf(i, layouts))).length;
 export const finishTile = n => n > 0 && h('a', { className: 'tile dashed', href: '#/finish' }, `To finish: ${count(n, 'card')}`, h('span', { 'aria-hidden': 'true' }, '›'));
 
 export async function library() {
-  const [decks, items, layouts] = await Promise.all([allDecks(), S.all('item'), S.layouts()]);
+  const [decks, items, layouts, trash] = await Promise.all([allDecks(), S.all('item'), S.layouts(), S.trash()]);
   const n = new Map();
   for (const i of items) n.set(i.deck, (n.get(i.deck) || 0) + cardsOf(i, layoutOf(i, layouts)).length);
   const subjects = [...new Set(decks.map(d => d.subject || ''))].sort((a, b) => !a - !b || a.localeCompare(b));
@@ -26,7 +26,8 @@ export async function library() {
     !decks.length && section('', h('p', {}, 'No decks yet. Make one for each subject or topic, for example "Torts" under Law.')),
     finishTile(unfinishedCount(items, layouts)),
     subjects.map(s => [subjects.length > 1 || s ? h('h2', { className: 'dim' }, s || 'No subject') : null,
-      decks.filter(d => (d.subject || '') === s).map(d => deckTile(d, count(n.get(d.id) || 0, 'card')))]))];
+      decks.filter(d => (d.subject || '') === s).map(d => deckTile(d, count(n.get(d.id) || 0, 'card')))]),
+    trash.length > 0 && h('a', { className: 'tile dashed', href: '#/trash' }, `Trash: ${count(trash.length, 'item')}`, h('span', { 'aria-hidden': 'true' }, '›')))];
 }
 
 // Long lists are drawn a page at a time.
@@ -63,23 +64,27 @@ export async function deckForm(id) {
   if (!deck || deck.deleted) return deckScreen(id);
   const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200, list: null, placeholder: 'For example Law' });
   subject.setAttribute('list', 'subjects');
-  const start = [name.value, subject.value]; leave.dirty = () => name.value !== start[0] || subject.value !== start[1];
+  const apart = h('input', { type: 'checkbox', checked: deck.oneBlankADay !== false });
+  const start = [name.value, subject.value, apart.checked]; leave.dirty = () => name.value !== start[0] || subject.value !== start[1] || apart.checked !== start[2];
   const save = async () => {
     const set = {}, n = name.value.trim(), s = subject.value.trim();
     if (!n) throw new Error('Give the deck a name');
     if (!id || n !== deck.name) set.name = n;
     if (s !== (deck.subject || '')) set.subject = s;
+    if (apart.checked !== start[2]) set.oneBlankADay = apart.checked;
     const ref = id || newId();
     if (Object.keys(set).length) await S.save([{ type: 'deck', ref, set }]);
     leave.dirty = null; go('/deck/' + ref);
   };
   const form = h('form', { onsubmit: e => { e.preventDefault(); ok.click(); } }, field('Name', name), field('Subject (optional)', subject),
-    h('datalist', { id: 'subjects' }, [...new Set(decks.map(d => d.subject).filter(Boolean))].map(s => h('option', { value: s }))));
+    h('datalist', { id: 'subjects' }, [...new Set(decks.map(d => d.subject).filter(Boolean))].map(s => h('option', { value: s }))),
+    h('label', { className: 'tick' }, apart, 'One blank per passage a day'),
+    h('p', { className: 'dim' }, 'On: a passage takes a day for each blank, so no blank gives away another. Off: all its blanks can come up on the same day, within the daily limit. That limit is under Settings.'));
   const ok = button('Save deck', save, true);
   return [h('div', { className: 'one' }, back(id ? '/deck/' + id : '/library', id ? deck.name : 'Library'), section(id ? 'Edit deck' : 'New deck', form,
     h('div', { className: 'row' }, ok, id && button('Delete deck', async () => {
       const n = (await S.itemsIn(id)).length;
-      if (!confirm(`Delete "${deck.name}"` + (n ? ` and the ${count(n, 'entry', 'entries')} in it?` : '?'))) return;
+      if (!confirm(`Delete "${deck.name}"` + (n ? ` and the ${count(n, 'entry', 'entries')} in it?` : '?') + ' You can restore it from the Trash.')) return;
       await S.remove('deck', id); leave.dirty = null; go('/library');
       toast('Deck deleted.', async () => { await S.restore('deck', id); go('/deck/' + id); });
     }))))];
