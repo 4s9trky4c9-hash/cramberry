@@ -38,7 +38,7 @@ export function intervals(m, days) {
 }
 
 // Which kinds of study move the schedule. The others are stored too, but do not count here.
-const COUNTS = new Set(['flashcards']);
+const COUNTS = new Set(['flashcards', 'type']);
 // log: a card's reviews, oldest first: [time, device, id, day, grade, mode, ms].
 // Returns null for a card that has not been studied yet.
 export function stateOf(log = []) {

@@ -10,7 +10,7 @@ suite(__filename, async ({ browser, url, step }) => {
     window.bad = []; addEventListener('error', e => bad.push(e.message)); addEventListener('unhandledrejection', e => bad.push(String(e.reason))); addEventListener('securitypolicyviolation', e => bad.push('blocked ' + e.blockedURI));`;
   const device = async opts => {
     const d = await browser.device({ ...opts, init: clock }), p = await d.tab(); await p.goto(url);
-    await p.evaluate(async () => { for (const [k, f] of [['S', 'store'], ['X', 'schedule'], ['P', 'plan'], ['F', 'format'], ['T', 'study']]) window[k] = await import(`/app/${f}.js`); });
+    await p.evaluate(async () => { for (const [k, f] of [['S', 'store'], ['X', 'schedule'], ['P', 'plan'], ['F', 'format'], ['T', 'study'], ['Y', 'typing']]) window[k] = await import(`/app/${f}.js`); });
     const until = async (fn, arg) => { for (let i = 0; i < 100; i++) { if (await p.evaluate(fn, arg)) return; await wait(40); } throw new Error('Waited too long for ' + fn + ' ' + JSON.stringify(arg) + '. Screen: ' + await p.evaluate(() => location.hash + ' ' + document.body.innerText)); };
     return Object.assign(p, { d, until, see: t => until(t => document.body.innerText.includes(t), t), open: async s => { await p.evaluate(s => { location.hash = '#/' + s; }, s); await until(s => document.querySelector('main').dataset.screen === s, s); },
       tap: t => p.evaluate(t => { const b = [...document.querySelectorAll('button, a')].find(b => b.textContent.trim() === t || b.getAttribute('aria-label') === t || b.querySelector('strong')?.textContent === t); if (!b) throw new Error('No button ' + t); b.click(); }, t),
@@ -132,6 +132,32 @@ suite(__filename, async ({ browser, url, step }) => {
   });
   step('the limit is raised, and several blanks a day allowed, only when the date needs it');
 
+  await A.evaluate(() => {
+    const e = (days, share, limit) => ({ date: X.addDays('2027-03-01', days), days, share, limit }), t = l => P.together(new Map(l.map((x, i) => ['d' + i, e(...x)]))).map(g => [g.decks.join(), g.from, g.to, g.perDay, g.usual, g.high]);
+    const ok = (a, b, why) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${why}: got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`); };
+    ok(t([[60, 10, 10]]), [], 'one exam'); ok(t([[60, 20, 10], [75, 20, 10]]), [], '15 days apart'); ok(t([[60, 20, 10], [61, 0, 10]]), [], 'nothing left to start');
+    ok(t([[74, 20, 10], [60, 20, 10]]), [['d1,d0', '2027-04-30', '2027-05-14', 40, 20, true]], 'high');
+    ok(t([[60, 10, 10], [62, 10, 10], [64, 10, 10], [66, 10, 10]]).map(g => g[5]), [false], "the owner's own limits are not unusual"); ok(t([[60, 15, 5], [60, 15, 5]]).map(g => g[5]), [false], '30 is not high');
+    ok(t([[5, 9, 5], [10, 9, 5], [60, 9, 5], [70, 9, 5]]).length, 2, 'two seasons');
+  });
+  step('exams close together are added up, and only far above the usual limits is called high');
+
+  // ---- Checking typed answers ----
+  await A.evaluate(() => {
+    const cases = [['el café', 'el café', 'right', ''], ['el cafe\u0301', 'el café', 'right', ''], [' el  café ', 'el café', 'right', ''], ['el cafe', 'el café', 'almost', 'accent'], ['él', 'el', 'almost', 'accent'], ['ano', 'año', 'almost', 'accent'], ['El Cafe', 'el café', 'almost', 'accent'],
+      ['EL café', 'el café', 'right', 'capitals'], ['que tal', '¿Qué tal?', 'almost', 'accent'], ['Qué tal', '¿Qué tal?', 'right', 'punctuation'], ['qué tal', '¿Qué tal?', 'right', 'capitals and punctuation'], ['el cafee', 'el café', 'wrong', ''], ['habla', 'hablo', 'wrong', ''], ['café', 'el café', 'wrong', ''],
+      ['it’s', "it's", 'right', ''], ['its', "it's", 'wrong', ''], ['35', '3.5', 'wrong', ''], ['f#', 'F♯', 'right', 'capitals'], ['Bb', 'B♭', 'right', ''], ['a = 1', 'a += 1', 'wrong', ''], ['!', '?', 'wrong', ''], ['か', 'が', 'wrong', ''], ['duty – breach', 'duty - breach', 'right', '']];
+    for (const [a, b, r, off] of cases) { const c = Y.check(a, b); if (c.result !== r || c.off !== off) throw new Error(`"${a}" for "${b}": ${JSON.stringify(c)}`); if (c.right.map(x => x[0]).join('') !== b) throw new Error('changed the answer'); }
+    const m = (a, b) => { const c = Y.check(a, b), f = l => l.map(([t, o]) => o ? `[${t}]` : t).join(''); return f(c.you) + ' ' + f(c.right); }, ok = (a, b) => { if (a !== b) throw new Error(`got ${a}, wanted ${b}`); };
+    ok(m('cafe', 'café'), 'caf[e] caf[é]'); ok(m('hablamo', 'hablamos'), 'hablamo hablamo[s]'); ok(m('dog', 'elephant'), 'dog elephant'); ok(m('El', 'el'), '[E]l [e]l');
+    let seed = 5; const rnd = n => (seed = seed * 48271 % 2147483647) % n, word = () => Array.from({ length: 1 + rnd(12) }, () => 'aáeéñnN ,.?'[rnd(11)]).join('');
+    for (let i = 0; i < 3000; i++) { const a = word(), b = word(), c = Y.check(a, b), t = x => x.replace(/\s+/g, ' ').trim(); if (c.you.map(x => x[0]).join('') !== t(a) || c.right.map(x => x[0]).join('') !== t(b)) throw new Error('lost text: ' + a + '|' + b); if ((c.result === 'right' && !c.off) !== (t(a) === t(b))) throw new Error('wrong verdict: ' + a + '|' + b); }
+    const to = (item, card) => Y.answerTo({ item, card }, new Map()), basic = back => to({ layout: 'basic', fields: { front: { text: 'f' }, back } }, { front: ['front'], back: ['back'] }), blank = parts => to({ layout: 'cloze', fields: { passage: { parts } } }, { blank: 'b' });
+    const got = [basic({ text: ' the  book ' }), basic({ image: 'x' }), basic({ text: 'one two three four five six seven' }), basic({ text: 'one\ntwo' }), blank([{ text: 'A ' }, { text: 'duty', blank: 'b' }, { text: 'x', blank: 'c' }]), blank([{ text: 'a', blank: 'b' }, { text: ' and ' }, { text: 'z', blank: 'b' }])];
+    ok(JSON.stringify(got), JSON.stringify(['the book', null, null, null, 'duty', null])); ok(X.stateOf([[1, 'd', 'i', '2027-03-01', 3, 'type', 1]]).due, '2027-03-03');
+  });
+  step('typed answers: accents are almost right, capitals and punctuation are forgiven and shown, other slips are not');
+
   // ---- On screen ----
   await A.evaluate(async () => {
     const t = text => ({ text });
@@ -198,6 +224,33 @@ suite(__filename, async ({ browser, url, step }) => {
   await A.evaluate(() => at('2027-03-13T12:00')); await A.open('deck/law'); await A.see('The exam is today.'); await A.evaluate(() => at('2027-03-14T12:00')); await A.open(''); await A.open('deck/law'); await A.see('The exam was on March 13, 2027.');
   await A.open('deck-edit/law'); await A.tap('Save deck'); await A.until(() => document.querySelector('main').dataset.screen === 'deck/law'); await A.see('The exam was on'); await A.open('deck-edit/law'); await date(''); await A.tap('Save deck'); await A.until(async () => (await S.find('deck', 'law')).examDate === null); await A.until(() => !document.body.innerText.includes('The exam was')); await A.evaluate(() => at('2027-03-10T12:00'));
   step('an exam date can be set, moved past and cleared; the deck and Today say when it raises the limit');
+
+  // Typing the answer, with real keys
+  const T1 = await device({ width: 390, height: 844 });
+  await T1.evaluate(async () => { const t = text => ({ text }), card = (ref, f, b, more) => ({ type: 'item', ref, set: { deck: 'es', layout: 'basic', fields: { front: t(f), back: t(b) }, ...more } });
+    await S.save([{ type: 'deck', ref: 'es', set: { name: 'Spanish', newPerDay: 20 } }, card('a', 'coffee', 'el café', { example: 'Un café, por favor.' }), card('b', 'book', 'el libro'), card('c', 'a long one', 'one two three four five six seven eight'), { type: 'item', ref: 'p', set: { deck: 'es', layout: 'cloze', fields: { passage: { parts: [t('Yo '), { text: 'hablo', blank: 'b1' }, t(' español.')] } } } }]); });
+  await T1.open('library'); await T1.open(''); await T1.tap('Type the answer'); await T1.see('Long answers still come as flashcards'); await shot(T1, 'today-type'); await T1.tap('Start review');
+  const typed = [], log = () => T1.evaluate(async () => (await S.allChanges()).filter(e => e.type === 'review').map(e => [e.ref, e.grade, e.mode])), put = v => T1.evaluate(v => { document.querySelector('.typing input').value = v; }, v), box1 = () => T1.evaluate(() => { const i = document.querySelector('.typing input'); return i && [i.value, i.readOnly, document.activeElement === i]; });
+  for (let i = 0; i < 6; i++) {
+    await T1.until(() => /Show answer|What is missing|Your answer|Done for today/.test(document.body.innerText) && !document.querySelector('.check')); await wait(230); const screen = await T1.evaluate(() => document.body.innerText); if (/Done for today/.test(screen)) break;
+    if (/a long one/.test(screen)) { typed.push('long'); assert.equal(await box1(), null); await T1.key(' '); await T1.see('How well'); await wait(230); await T1.key('3'); await T1.until(() => !document.querySelector('.grades')); continue; }
+    assert(!/café|el libro|hablo/.test(screen), screen); assert.deepEqual(await box1(), ['', false, true]);
+    if (/coffee/.test(screen)) {
+      await T1.tap('Check'); await T1.see('Type an answer, or choose'); await put('el cafe'); await T1.key('Enter'); await T1.see('Almost: check the accent'); await T1.see('Un café, por favor.'); await T1.see('Comes back in 1 day. If counted as right, in 2 days.'); await shot(T1, 'type-almost');
+      assert.deepEqual(await T1.evaluate(() => [...document.querySelectorAll('.typed u')].map(u => u.textContent)), ['e', 'é']); assert.equal((await box1())[1], true); typed.push('a'); await wait(230); await T1.key('Enter');
+    } else if (/book/.test(screen)) {
+      if (!typed.includes('b')) { typed.push('b'); await T1.tap('I don’t know'); await T1.see('The answer'); await T1.see('Comes back later today.'); assert(!await T1.evaluate(() => document.body.innerText.includes('Count it as right'))); await wait(230); await T1.key('Enter'); }
+      else { typed.push('b2'); await put('el libbro'); await T1.tap('Check'); await T1.see('Not quite'); await shot(T1, 'type-wrong'); await wait(230); await T1.tap('Count it as right'); }
+    } else { typed.push('p'); await T1.see('What is missing?'); await shot(T1, 'type-blank'); await put('Hablo'); await T1.key('Enter'); await T1.see('Right. Check the capitals'); await T1.see('Yo hablo español.'); await wait(230); await T1.tap('Continue'); }
+  }
+  assert.deepEqual([...typed].sort(), ['a', 'b', 'b2', 'long', 'p']); await T1.see('You reviewed 4 cards'); assert.deepEqual((await log()).map(String).sort(), ['a/forward,2,type', 'b/forward,1,type', 'b/forward,3,type', 'c/forward,3,flashcards', 'p/b1,3,type']);
+  assert.deepEqual(await T1.evaluate(() => bad), []); step('typing answers: Enter checks and continues, the box is ready for the next card, long answers are flipped, each answer is graded once');
+
+  // Exams close together, on the Today screen
+  await T1.evaluate(async () => { const l = []; for (const [id, name] of [['t', 'Torts'], ['k', 'Contracts']]) { l.push({ type: 'deck', ref: id, set: { name, newPerDay: 10, examDate: id === 't' ? '2027-03-20' : '2027-03-25' } }); for (let i = 0; i < 300; i++) l.push({ type: 'item', ref: id + i, set: { deck: id, layout: 'basic', fields: { front: { text: 'q' + i }, back: { text: 'a' } } } }); } await S.save(l); });
+  await T1.open(''); await T1.see('2 exams from March 20, 2027 to March 25, 2027. Together: up to 37 new cards a day.'); await T1.see('Torts 20 · Contracts 17'); await T1.see('That is unusually high'); await T1.see('add up to 20'); await shot(T1, 'today-exams');
+  await T1.evaluate(() => S.save([{ type: 'deck', ref: 'k', set: { examDate: '2027-07-01' } }])); await T1.open('library'); await T1.open(''); await T1.see('Torts: up to 20 new cards a day'); assert(!await T1.evaluate(() => /Together|unusually/.test(document.body.innerText)));
+  step('Today adds up exams that are close together and warns when that is unusually high');
 
   // Two devices
   const B = await device({ width: 1200, height: 850 }), give = async (x, y) => y.evaluate(l => S.merge(l, true), await x.evaluate(() => S.allChanges()));

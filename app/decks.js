@@ -1,7 +1,7 @@
 // The library, one deck, the deck form, and the list of cards to finish.
 import * as S from './store.js';
 import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
-import { today, held, examNote } from './study.js';
+import { today, held, examNote, wayPicker } from './study.js';
 import { PRESETS, USUAL_LIMIT, REVIEW_DAYS } from './plan.js';
 import { studyDay } from './format.js';
 import { h, toast, button, section, count, field, go, leave } from './ui.js';
@@ -50,7 +50,7 @@ export async function deckScreen(id) {
   if (!deck || deck.deleted) return [h('div', { className: 'one' }, back('/library', 'Library'), h('p', {}, 'That deck is not here. It may have been deleted.'))];
   return [h('div', { className: 'one' }, back('/library', 'Library'),
     h('div', { className: 'head' }, h('h1', {}, deck.name), button('Edit deck', () => go('/deck-edit/' + id))), examNote(deck, t.exams.get(id)),
-    h('div', { className: 'row' }, t.queue.length > 0 && button(`Review ${count(t.queue.length, 'card')}`, () => go('/study/' + id), true), button('Add a card', () => go('/add/' + id), !t.queue.length)), held(t),
+    h('div', { className: 'row' }, t.queue.length > 0 && button(`Review ${count(t.queue.length, 'card')}`, () => go('/study/' + id), true), button('Add a card', () => go('/add/' + id), !t.queue.length)), t.queue.length > 0 && await wayPicker(), held(t),
     items.length ? list(items, layouts) : h('p', { className: 'dim' }, 'No cards in this deck yet.'))];
 }
 export async function toFinish() {

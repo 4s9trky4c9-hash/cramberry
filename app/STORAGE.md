@@ -53,7 +53,9 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - A passage gets more than one new blank a day only if it would run out of days. The two directions of a card always stay apart; if one cannot start in time, the deck says so.
   - Pacing stops on the exam day. A limit of 0 keeps new cards off, exam or not.
   - Nothing about the pace is stored: it is worked out each day from the date and what is left.
-- **Only flashcard reviews move the schedule for now.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).
+- **Exams close together** (each at most 14 days from the next) are added up on the Today screen. It warns when they come to more than 30 new cards a day and at least a quarter above those decks' own limits.
+- **Typed answers** use the same queue and schedule as flashcards, stored with the mode `type`. `typing.js` checks them. Right counts as Good. Only accents off counts as Hard. Anything else counts as Again, unless the owner chooses "Count it as right". Capitals and sentence punctuation are forgiven, and shown. Answers over 6 words, or with several lines or fields, are flipped instead.
+- **Flashcards and typed answers move the schedule.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).
 
 ## Sync and backup
 
@@ -76,10 +78,10 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 ### Going live
 
 1. The owner confirms the "days later" check on the iPhone and the Mac. **Nothing goes to `main` before that.**
-2. The owner creates a new, empty, private repository for sync, and one access key per device limited to it.
+2. The owner deletes the old test sync repository and cancels its access keys, then creates a new, empty, private repository for the real app, with one access key per device limited to it. Walk them through both, one step at a time.
 3. Put this branch on `main`. GitHub Pages publishes it within a few minutes.
 4. On each device, open `https://4s9trky4c9-hash.github.io/cramberry/app/` (with the last slash), install it, and open the installed app. Settings should say it opens offline.
-5. Try it with sample cards first: tapping blanks, reviewing offline, saving a backup, sync both ways with the real GitHub.
+5. Try it with sample cards first: tapping blanks, reviewing offline, saving a backup, typing answers with the phone's keyboard, sync both ways with the real GitHub. **No new features until the owner has tested all this on the iPhone and the Mac.**
 6. Keep the test page until then. In Chrome or Edge, do **not** choose to clear its data when removing it: the app shares its address, so its cards would go too.
 
 ## Later

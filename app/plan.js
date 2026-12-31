@@ -55,7 +55,7 @@ function apartInQueue(list, gap = 5) {
 // Returns { queue: [{ id, item, card, state }], due, fresh, capped, related, exams }.
 //   capped: new cards left for later days by a deck's daily limit
 //   related: cards left for later because another card from the same entry is today's
-//   exams: deck id -> { date, days, left, perDay, limit, late }, for decks with an exam ahead. late: cards that cannot start in time
+//   exams: deck id -> { date, days, left, perDay, share, limit, late }, for decks with an exam ahead. share: perDay, or fewer if fewer are left. late: cards that cannot start in time
 export function plan({ items, layouts, progress, paused = new Map(), today, rules = new Map(), only = null, random = Math.random }) {
   const seen = new Map(), started = new Map(), deckOf = new Map(items.map(i => [i.id, i.deck]));
   for (const [id, log] of progress) {
@@ -111,12 +111,25 @@ export function plan({ items, layouts, progress, paused = new Map(), today, rule
   const exams = new Map();
   for (const [deck, rule] of rules) {
     const time = timeLeft(rule, today); if (!time || (only && !only.has(deck))) continue;
-    exams.set(deck, { date: rule.exam, days: time.last, left: unstarted.get(deck) || 0, perDay: perDay(deck), limit: rule.limit, late: late.get(deck) || 0 });
+    exams.set(deck, { date: rule.exam, days: time.last, left: unstarted.get(deck) || 0, perDay: perDay(deck), share: Math.min(perDay(deck), (unstarted.get(deck) || 0) + (started.get(deck) || 0)), limit: rule.limit, late: late.get(deck) || 0 });
   }
   // Most at risk first, in case the session is cut short, but mixed so decks and topics alternate.
   due.sort((a, b) => a.r - b.r); const mixed = [];
   for (let i = 0; i < due.length; i += 20) mixed.push(...shuffle(due.slice(i, i + 20), random));
   return { queue: apartInQueue(spread(mixed, now)), due: due.length, fresh: now.length, capped, related, exams };
+}
+
+// Decks whose exams are at most this many days apart are counted together.
+export const CLOSE = 14;
+// exams: from plan. Returns [{ decks: [ids], from, to, perDay, usual, high }] for each run of two or more exams close together.
+// usual: what these decks' own limits come to. high: more than 30 new cards a day, and at least a quarter above usual.
+export function together(exams) {
+  const groups = [], sorted = [...exams].filter(([, e]) => e.share > 0).sort(([, a], [, b]) => a.days - b.days);
+  sorted.forEach((x, i) => { if (i && x[1].days - sorted[i - 1][1].days <= CLOSE) groups.at(-1).push(x); else groups.push([x]); });
+  return groups.filter(g => g.length > 1).map(g => {
+    const sum = f => g.reduce((n, [, e]) => n + f(e), 0), perDay = sum(e => e.share), usual = sum(e => e.limit);
+    return { decks: g.map(([id]) => id), from: g[0][1].date, to: g.at(-1)[1].date, perDay, usual, high: perDay > 30 && perDay >= usual * 1.25 };
+  });
 }
 
 // About how long it takes, from the owner's own recent reviews once there are some.

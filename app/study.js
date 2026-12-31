@@ -2,9 +2,10 @@
 import * as S from './store.js';
 import { studyDay } from './format.js';
 import { BUILT_IN } from './cards.js';
-import { plan, minutes, rulesFor } from './plan.js';
+import { plan, minutes, rulesFor, together } from './plan.js';
+import { check, answerTo } from './typing.js';
 import { GRADES, waits } from './schedule.js';
-import { $, h, act, button, section, count, go } from './ui.js';
+import { $, h, act, button, section, count, pills, go } from './ui.js';
 import { allDecks, deckTile, finishTile, unfinishedCount } from './decks.js';
 
 export async function today(only = null) {
@@ -19,6 +20,18 @@ export function held({ capped, related }) {
 }
 
 const longDay = day => new Date(day + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+// Exams close together: what their decks come to, with a warning when that is far above the owner's own limits.
+function examsTogether(exams, names) {
+  return together(exams).map(g => h('div', { className: 'exam' + (g.high ? ' high' : '') },
+    h('p', {}, `${count(g.decks.length, 'exam')} ${g.from === g.to ? `on ${longDay(g.from)}` : `from ${longDay(g.from)} to ${longDay(g.to)}`}. Together: up to ${count(g.perDay, 'new card')} a day.`),
+    h('p', { className: 'dim' }, g.decks.map(id => `${names.get(id)} ${exams.get(id).share}`).join(' · ')),
+    g.high && h('p', { className: 'warn' }, `That is unusually high. These decks' own limits add up to ${g.usual}. Expect more reviews than usual on the days after, too.`)));
+}
+// How to answer: flip the card, or type. Remembered on this device.
+export async function wayPicker() {
+  const way = await S.local.get('way') || 'flip', hint = h('p', { className: 'dim', hidden: way !== 'type' }, 'Long answers still come as flashcards.');
+  return h('div', { className: 'way' }, pills('How to answer', [['flip', 'Flashcards'], ['type', 'Type the answer']], way, v => { hint.hidden = v !== 'type'; return S.local.set('way', v); }), hint);
+}
 // What an exam date does to this deck today.
 export function examNote(deck, exam) {
   if (!deck.examDate) return null;
@@ -31,7 +44,7 @@ export function examNote(deck, exam) {
 }
 
 export async function todayScreen() {
-  const [decks, t] = await Promise.all([allDecks(), today()]), n = t.queue.length;
+  const [decks, t, way] = await Promise.all([allDecks(), today(), wayPicker()]), n = t.queue.length, grouped = new Set(together(t.exams).flatMap(g => g.decks));
   const here = new Map(); for (const c of t.queue) here.set(c.item.deck, (here.get(c.item.deck) || 0) + 1);
   const figure = (n, label) => h('div', {}, h('strong', {}, n), h('span', { className: 'dim' }, label));
   const chosen = new Set(), some = button('Review these', () => go('/study/' + [...chosen].join('+')), true); some.disabled = true;
@@ -39,9 +52,10 @@ export async function todayScreen() {
     h('div', { className: 'head' }, h('div', {}, h('p', { className: 'dim' }, new Date(t.day + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Today')), button('Settings', () => go('/settings'))),
     !decks.length ? section('', h('p', {}, 'Make a deck to begin.'), button('New deck', () => go('/deck-new'), true))
       : section('', n ? [h('div', { className: 'figures' }, figure(t.due.toLocaleString(), 'due'), figure(t.fresh.toLocaleString(), 'new'), figure('~' + minutes(t.progress, n), 'minutes')),
-        button('Start review', () => go('/study'), true), h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.'),
-        decks.filter(d => t.exams.get(d.id)?.left && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.name}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
+        button('Start review', () => go('/study'), true), way, h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.'),
+        decks.filter(d => !grouped.has(d.id) && t.exams.get(d.id)?.left && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.name}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
         : h('p', {}, t.progress.size ? 'Nothing left to review today.' : 'No cards to study yet.'), held(t)),
+    examsTogether(t.exams, new Map(decks.map(d => [d.id, d.name]))),
     decks.length > 1 && n > 0 && h('details', {}, h('summary', {}, 'Mix only some decks'), h('div', { className: 'pills', role: 'group', 'aria-label': 'Decks to mix' }, decks.map(d => h('button', { type: 'button', 'aria-pressed': 'false', onclick: e => {
       if (!chosen.delete(d.id)) chosen.add(d.id); e.currentTarget.setAttribute('aria-pressed', String(chosen.has(d.id))); some.disabled = !chosen.size;
     } }, d.name))), some),
@@ -67,8 +81,8 @@ const extras = ({ item }) => {
 
 let session = null;
 export async function studyScreen(ids) {
-  const only = ids ? ids.split('+') : null, [t, decks] = await Promise.all([today(only), allDecks()]);
-  const s = session = { ...t, names: new Map(decks.map(d => [d.id, d.name])), done: 0, open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids };
+  const only = ids ? ids.split('+') : null, [t, decks, way] = await Promise.all([today(only), allDecks(), S.local.get('way')]);
+  const s = session = { ...t, way, kit: null, names: new Map(decks.map(d => [d.id, d.name])), done: 0, open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids };
   draw(s); return [s.box];
 }
 const active = () => session && $('main').contains(session.box) ? session : null;
@@ -77,16 +91,63 @@ function draw(s) {
   const c = s.queue[0]; s.since = performance.now();
   const close = h('a', { className: 'close', href: '#/', 'aria-label': 'End review' }, '✕');
   if (!c) {
+    s.kit = null; s.box.classList.remove('typing');
     s.box.replaceChildren(close, h('div', { className: 'one' }, h('h1', {}, s.done ? 'Done for today' : 'Nothing to review'),
       h('p', {}, s.done ? `You reviewed ${count(s.done, 'card')}.` : 'Nothing is due here today.'), held(s), h('div', { className: 'row' }, button('Back to Today', () => go('/'), true))));
     return;
   }
-  const total = s.done + s.queue.length, [front, back] = faces(c, s.layouts, s.open), w = waits(c.state, s.day);
-  const bar = h('progress', { max: total, value: s.done, 'aria-label': 'Progress' });
-  s.box.replaceChildren(h('div', { className: 'top' }, close, h('div', {}, bar, h('p', { className: 'dim' }, `${s.done + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`))),
+  const total = s.done + s.queue.length, answer = s.way === 'type' ? answerTo(c, s.layouts) : null;
+  if (answer) return drawTyped(s, c, answer, close, total);
+  s.kit = null; s.box.classList.remove('typing');
+  const [front, back] = faces(c, s.layouts, s.open), w = waits(c.state, s.day);
+  s.box.replaceChildren(h('div', { className: 'top' }, ...topOf(s, c, close, total)),
     h('div', { className: 'flash', 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, back, s.open && extras(c)),
     s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, wait(w[g]))))))
       : h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Think of the answer first.'), button('Show answer', () => flip(s), true)));
+}
+const topOf = (s, c, close, total) => [close, h('div', {}, h('progress', { max: total, value: s.done, 'aria-label': 'Progress' }), h('p', { className: 'dim' }, `${s.done + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`))];
+
+// ---- Typing the answer ----
+const marked = list => list.map(([t, off]) => off ? h('u', {}, t) : t);
+const HEAD = { right: 'Right', almost: 'Almost: check the accent', wrong: 'Not quite', shown: 'The answer' };
+// The same box stays on the page from card to card, so that a phone can keep its keyboard ready.
+function kitFor(s) {
+  const input = h('input', { type: 'text', maxLength: 200, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: false, enterKeyHint: 'done', 'data-first': '' }), label = h('span', {});
+  const kit = s.kit = { input, label, top: h('div', { className: 'top' }), flash: h('div', { className: 'flash' }), result: h('div', { 'aria-live': 'polite' }), foot: h('div', { className: 'foot' }) };
+  s.box.classList.add('typing');
+  s.box.replaceChildren(kit.top, kit.flash, h('form', { onsubmit: e => { e.preventDefault(); act(() => submit(s))({ currentTarget: null }); } }, h('label', {}, label, input)), kit.result, kit.foot);
+  return kit;
+}
+function drawTyped(s, c, answer, close, total) {
+  const k = s.kit || kitFor(s), r = s.check;
+  k.top.replaceChildren(...topOf(s, c, close, total));
+  k.flash.replaceChildren(...[faces(c, s.layouts, s.open)[0], s.open && extras(c)].filter(Boolean));
+  k.label.textContent = c.card.blank ? 'What is missing?' : 'Your answer'; k.input.readOnly = s.open;
+  if (!s.open) {
+    s.answer = answer; k.input.value = ''; k.result.replaceChildren();
+    k.foot.replaceChildren(button('Check', () => submit(s), true), button('I don\u2019t know', () => showTyped(s, { result: 'shown', right: [[answer, false]] })));
+    k.input.focus(); return;
+  }
+  const w = waits(c.state, s.day), g = { right: 3, almost: 2, wrong: 1, shown: 1 }[r.result], row = (label, list) => h('div', {}, h('span', { className: 'dim' }, label), h('span', { className: 'typed' }, marked(list)));
+  const next = button('Continue', () => gradeTyped(s, g), true);
+  k.result.replaceChildren(h('div', { className: 'check ' + r.result }, h('strong', {}, HEAD[r.result] + (r.result === 'right' && r.off ? `. Check the ${r.off}` : '')),
+    r.you && (r.result !== 'right' || r.off) && row('You', r.you), row('Answer', r.right)));
+  const back = g => w[g] === 0 ? 'later today' : `in ${wait(w[g])}`;
+  k.foot.replaceChildren(h('p', { className: 'dim' }, `Comes back ${back(g)}.` + (g < 3 && r.you ? ` If counted as right, ${back(3)}.` : '')), next, ...(g < 3 && r.you ? [button('Count it as right', () => gradeTyped(s, 3))] : []));
+  next.focus();
+}
+function submit(s) {
+  if (s.open || s.busy || !settled(s)) return;
+  if (!s.kit.input.value.trim()) throw new Error('Type an answer, or choose "I don\u2019t know"');
+  showTyped(s, check(s.kit.input.value, s.answer));
+}
+function showTyped(s, result) { if (s.open || s.busy || !settled(s)) return; const began = s.since; s.open = true; s.check = result; draw(s); s.began = began; }
+async function gradeTyped(s, g) {
+  if (!s.open || s.busy || !settled(s)) return;
+  // A phone opens its keyboard only during the tap itself, so the box is made ready before saving.
+  const { input } = s.kit, was = input.value, next = s.queue[1] || (g === 1 ? s.queue[0] : null);
+  if (next && answerTo(next, s.layouts)) { input.readOnly = false; input.value = ''; input.focus(); }
+  try { await grade(s, g); } catch (e) { if (s.open) { input.value = was; input.readOnly = true; } throw e; }
 }
 // A tap meant for the last card must not land on the next one.
 const settled = s => performance.now() - s.since > 200;
@@ -96,7 +157,7 @@ async function grade(s, g) {
   s.busy = true;
   try {
     const c = s.queue[0];
-    await S.review(c.id, g, 'flashcards', Math.min(Math.round(performance.now() - s.began), 864e5));
+    await S.review(c.id, g, s.kit ? 'type' : 'flashcards', Math.min(Math.round(performance.now() - s.began), 864e5));
     s.queue.shift();
     // A missed card comes back about ten cards later, or at the end. The new state is read back from storage.
     if (g === 1) s.queue.splice(10, 0, { ...c, state: await S.stateOf(c.id) }); else s.done++;
@@ -109,7 +170,10 @@ async function fresh(s) { Object.assign(s, await today(s.ids ? s.ids.split('+') 
 document.addEventListener('visibilitychange', () => { const s = active(); if (s && !document.hidden && !s.open && !s.busy && studyDay() !== s.day) fresh(s); });
 
 addEventListener('keydown', e => {
-  const s = active(); if (!s || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const s = active();
+  // While typing, keys belong to the box and its buttons. Holding Enter must not skip past the result.
+  if (s?.kit) { if (e.repeat && e.key === 'Enter') e.preventDefault(); return; }
+  if (!s || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === ' ') { e.preventDefault(); flip(s); }
   else if (s.open && /^[1-4]$/.test(e.key)) act(() => grade(s, Number(e.key)))({ currentTarget: null });
 });
