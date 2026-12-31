@@ -31,7 +31,7 @@ async function openDb() {
     if (!await req(kv.get('device'))) kv.put(crypto.randomUUID(), 'device');
     if (await req(kv.get('state')) === STATE) return;
     records.clear();
-    for (const row of await req(events.getAll())) await apply(records, row.event);
+    await apply(records, (await req(events.getAll())).map(r => r.event));
     kv.put(STATE, 'state');
   });
   return db;
@@ -51,16 +51,20 @@ const tx = async (stores, mode, fn) => run(await open(), stores, mode, fn);
 // ---- Applying changes ----
 
 // Each key keeps its latest value. Gives the same result whatever order changes arrive in.
-async function apply(records, e) {
-  if (!understood(e) || e.type === 'review') return;
-  const r = await req(records.get([e.type, e.ref])) || { type: e.type, id: e.ref, values: {}, stamps: {} };
-  const stamp = { time: e.time, device: e.device, id: e.id };
-  let changed = false;
-  for (const [k, v] of Object.entries(e.set)) {
-    if (Object.hasOwn(r.stamps, k) && later(r.stamps[k], stamp) >= 0) continue;
-    r.values[k] = v; r.stamps[k] = stamp; changed = true;
+// Reads all the records involved, updates them in memory, then writes each once.
+async function apply(records, list) {
+  list = list.filter(e => understood(e) && e.type !== 'review');
+  const now = new Map(list.map(e => [`${e.type}:${e.ref}`, { type: e.type, id: e.ref, values: {}, stamps: {} }]));
+  await Promise.all([...now].map(async ([k, r]) => { const old = await req(records.get([r.type, r.id])); if (old) now.set(k, old); }));
+  const changed = new Set();
+  for (const e of list) {
+    const r = now.get(`${e.type}:${e.ref}`), stamp = { time: e.time, device: e.device, id: e.id, at: e.at };
+    for (const [k, v] of Object.entries(e.set)) {
+      if (Object.hasOwn(r.stamps, k) && later(r.stamps[k], stamp) >= 0) continue;
+      r.values[k] = v; r.stamps[k] = stamp; changed.add(r);
+    }
   }
-  if (changed) records.put(r); // no need to wait: a failed write cancels the whole save
+  for (const r of changed) records.put(r); // no need to wait: a failed write cancels the whole save
 }
 const same = (a, b) => {
   if (a === b) return true;
@@ -91,7 +95,7 @@ export function save(changes) {
       const bad = problem(e);
       if (bad) throw new Error(`Not saved: ${bad}`);
       await req(events.add({ id: e.id, synced: 0, event: e }));
-      await apply(records, e);
+      await apply(records, [e]);
       clock = e.time; out.push(e);
     }
     if (out.length) await req(kv.put(clock, 'clock'));
@@ -106,14 +110,15 @@ export async function merge(list, synced = false) {
   if (!Array.isArray(list)) throw new Error('The data is not in the expected format');
   for (const e of list) { const bad = problem(e); if (bad) throw new Error(`The data is not in the expected format (${bad})`); }
   return tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
-    let added = 0, clock = await req(kv.get('clock')) || 0;
-    for (const e of list) {
+    const byId = new Map(list.map(e => [e.id, e])), fresh = [];
+    let clock = await req(kv.get('clock')) || 0;
+    await Promise.all([...byId.values()].map(async e => {
       const old = await req(events.get(e.id));
-      if (old) { if (synced && !old.synced) await req(events.put({ ...old, synced: 1 })); continue; }
-      events.add({ id: e.id, synced: synced ? 1 : 0, event: e });
-      await apply(records, e);
-      clock = Math.max(clock, e.time); added++;
-    }
+      if (!old) fresh.push(e); else if (synced && !old.synced) events.put({ ...old, synced: 1 });
+    }));
+    for (const e of fresh) { events.add({ id: e.id, synced: synced ? 1 : 0, event: e }); clock = Math.max(clock, e.time); }
+    await apply(records, fresh);
+    const added = fresh.length;
     if (added) await req(kv.put(clock, 'clock'));
     return added;
   });
@@ -123,9 +128,47 @@ export async function merge(list, synced = false) {
 
 const flat = r => r && { ...r.values, id: r.id };
 const live = rows => rows.map(flat).filter(r => !r.deleted);
+// One record, even if it is in the Trash (then "deleted" is true).
 export const find = (type, id) => tx(['records'], 'readonly', async s => flat(await req(s.get([type, id]))));
-export const all = type => tx(['records'], 'readonly', async s => live(await req(s.index('type').getAll(type))));
+// Everything not in the Trash. Items in a deleted deck count as deleted with it.
+export const all = type => tx(['records'], 'readonly', async s => {
+  const rows = live(await req(s.index('type').getAll(type)));
+  if (type !== 'item') return rows;
+  const gone = new Set((await req(s.index('type').getAll('deck'))).filter(d => d.values.deleted).map(d => d.id));
+  return rows.filter(i => !gone.has(i.deck));
+});
 export const itemsIn = deck => tx(['records'], 'readonly', async s => live(await req(s.index('deck').getAll(['item', deck]))));
+
+// ---- Trash ----
+
+export const remove = (type, ref) => save([{ type, ref, set: { deleted: true } }]);
+// What was deleted, newest first: [{ type, record, deletedAt, items }]. "record" holds the latest
+// content, including edits another device made without knowing about the deletion.
+// "items" is how many items went with a deleted deck; they are not listed one by one.
+export const trash = () => tx(['records'], 'readonly', async s => {
+  const rows = await req(s.getAll()), out = [];
+  for (const r of rows) {
+    if (!r.values.deleted) continue;
+    const items = r.type === 'deck' ? rows.filter(i => i.type === 'item' && i.values.deck === r.id && !i.values.deleted).length : 0;
+    out.push({ type: r.type, record: flat(r), deletedAt: r.stamps.deleted.at, items });
+  }
+  return out.sort((a, b) => b.deletedAt - a.deletedAt);
+});
+// Brings something back with its latest content, reviews and pauses.
+// An item whose deck is also deleted needs a deck to go to.
+export async function restore(type, ref, deck) {
+  if (!(await find(type, ref))?.deleted) throw new Error('That is not in the Trash');
+  const set = { deleted: false };
+  if (type === 'item') {
+    if (deck) set.deck = deck;
+    const home = await find('deck', deck || (await find('item', ref)).deck);
+    if (!home || home.deleted) throw new Error('Its deck was deleted too. Restore the deck first, or choose another deck.');
+  }
+  return save([{ type, ref, set }]);
+}
+
+// ---- History ----
+
 // Every version of a record, or every review of a card, oldest first.
 export const history = (type, ref) => tx(['events'], 'readonly', async s =>
   (await req(s.index('target').getAll([type, ref]))).map(r => r.event).sort(later));

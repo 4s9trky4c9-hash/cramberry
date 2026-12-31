@@ -1,6 +1,6 @@
 # How Cramberry stores cards
 
-`format.js` checks changes, `store.js` saves them, `cards.js` turns items into cards. Test: `node tests/storage.js`.
+`format.js` checks changes, `store.js` saves them, `cards.js` turns items into cards. Test in both engines: `node tests/storage.js` (or add `chromium` or `webkit`).
 
 ## The idea
 
@@ -23,7 +23,13 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 - **Two devices edit the same thing:** the latest edit wins, key by key, and older versions are kept. All of an item's `fields` count as one key, so its front and back are never mixed from two versions. Editing text on one device while moving or pausing the card on another keeps both.
 - **Reviews are all kept.** When a card is next due is worked out from its reviews, not stored as fact.
-- **Deleting hides.** The change log, and so sync and backups, still holds the content. A deletion holds even if another device edits the item later.
+- **Deleting moves to the Trash.** It sets `deleted`, and nothing is removed. `trash()` lists what was deleted and `restore()` brings it back with its reviews.
+- **Deleted on one device, edited on another:** it stays deleted, whichever came last, and the deleted copy keeps the edit.
+- **Deleting a deck** hides its items without marking each one, so restoring the deck brings back exactly the items that were in it.
 - **Newer apps:** a change this version does not understand is kept and passed on. After an update that does, raise `STATE` in `store.js` to apply it.
 - **Never** reuse or change the id of a field, layout card or blank: reviews are attached to it.
 - **Sample data only** in this repository.
+
+## Later
+
+- **Erase old deleted items for good**, mainly pictures and sounds, so the sync data does not grow forever. No format change is needed: each picture or sound is its own sync file, and an "erase" can be a new kind of change so that another device does not upload the file again. Two things to solve then: GitHub keeps old versions of deleted files, so shrinking the repository also means replacing its history; and a file may only go when no other item, or older version worth keeping, uses it. Hard to reverse, so ask first and suggest a backup.

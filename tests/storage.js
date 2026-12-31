@@ -1,21 +1,14 @@
-// Tests the real app's storage in Chromium, as separate devices. Usage: node tests/storage.js
-const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
-const dir = path.join(__dirname, '..', 'app');
-const server = http.createServer((q, r) => {
-  if (q.url === '/') return r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>t</title>');
-  fs.readFile(path.join(dir, path.basename(q.url)), (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': 'text/javascript' }).end(d));
-});
-const step = m => console.log('ok  ' + m);
-(async () => {
-  await new Promise(r => server.listen(0, r));
-  const url = `http://localhost:${server.address().port}/`, browser = await chromium.launch();
-  const load = async p => { await p.goto(url); await p.evaluate(async () => { window.S = await import('/store.js'); window.C = await import('/cards.js'); window.F = await import('/format.js'); }); return p; };
-  const device = async (opts = {}) => { const c = await browser.newContext(opts); if (opts.skew) await c.addInitScript(k => { const n = Date.now; Date.now = () => n() + k; }, opts.skew); return load(await c.newPage()); };
+// Tests the real app's storage as separate devices, in Chromium and WebKit at the same time.
+// Usage: node tests/storage.js [chromium|webkit]
+const { suite, wait } = require('./browsers.js'), assert = require('assert');
+suite(__filename, async ({ browser, url, step }) => {
+  const load = async p => { await p.goto(url + 'blank'); await p.evaluate(async () => { window.S = await import('./store.js'); window.C = await import('./cards.js'); window.F = await import('./format.js'); }); return p; };
+  const device = async ({ skew, ...opts } = {}) => { const d = await browser.device({ ...opts, init: skew ? `{ const n = Date.now; Date.now = () => n() + ${skew}; }` : '' }); return Object.assign(await load(await d.tab()), { d }); };
   const send = async (from, to) => to.evaluate(l => S.merge(l, true), await from.evaluate(() => S.allChanges()));
   const swap = async (a, b) => { await send(a, b); await send(b, a); };
   const state = p => p.evaluate(async () => { const o = {}; for (const t of F.RECORDS) o[t] = await S.all(t); return o; });
   const fails = (p, fn, arg, re) => assert.rejects(p.evaluate(fn, arg), re);
-  const A = await device(), B = await device();
+  const [A, B] = await Promise.all([device(), device()]);
 
   // Card types
   const got = await A.evaluate(async () => {
@@ -41,13 +34,13 @@ const step = m => console.log('ok  ' + m);
   assert.deepEqual(got.verb[0].front, ['inf', 'person', 'tense']);
   step('basic, both directions, several blanks, case brief, verb and quick-add');
 
-  const before = await state(A); await A.reload(); await load(A); assert.deepEqual(await state(A), before);
+  const before = await state(A); await A.d.restart(); Object.assign(A, await load(await A.d.tab())); assert.deepEqual(await state(A), before);
   await send(A, B); assert.deepEqual(await state(B), before); assert.equal(await send(A, B), 0);
-  step('survives a reload; a second device gets the same data; merging twice adds nothing');
+  step('survives closing and reopening the browser; a second device gets the same data; merging twice adds nothing');
 
   // Conflicts
   const edit = (p, set, type = 'item', ref = 'i1') => p.evaluate(c => S.save([c]), { type, ref, set });
-  await edit(A, { fields: { front: { text: 'A' }, back: { text: 'A' } } }); await A.waitForTimeout(5);
+  await edit(A, { fields: { front: { text: 'A' }, back: { text: 'A' } } }); await wait(5);
   await edit(B, { fields: { front: { text: 'B' }, back: { text: 'B' } } });
   await edit(A, { deck: 'torts' }); await edit(B, { paused: 'always' }, 'card', 'i1/forward');
   for (const [p, g] of [[A, 1], [A, 3], [B, 4]]) await p.evaluate(g => S.review('i1/forward', g, 'flashcards', 900), g);
@@ -62,7 +55,7 @@ const step = m => console.log('ok  ' + m);
   for (let i = 0; i < 6; i++) {
     const mix = [...log].map(e => [Math.random(), e]).sort((a, b) => a[0] - b[0]).map(x => x[1]), D = await device(), cut = Math.floor(mix.length * Math.random());
     await D.evaluate(([a, b]) => S.merge(a).then(() => S.merge(b)), [mix.slice(0, cut), mix]);
-    assert.deepEqual(await state(D), want); await D.context().close();
+    assert.deepEqual(await state(D), want); await D.d.close();
   }
   step('changes arriving shuffled, split and repeated give the same result');
 
@@ -98,9 +91,30 @@ const step = m => console.log('ok  ' + m);
   await A.evaluate(() => new Promise((ok, no) => { const r = indexedDB.open('cramberry-app'); r.onsuccess = () => { const d = r.result, t = d.transaction(['kv', 'records'], 'readwrite'); t.objectStore('records').clear(); t.objectStore('kv').put(0, 'state'); t.oncomplete = () => { d.close(); ok(); }; t.onerror = no; }; }));
   await load(A); assert.deepEqual(await state(A), full); step('decks and cards can be rebuilt from the changes alone');
 
-  // Delete, media
-  await edit(A, { deleted: true }); assert(!(await state(A)).item.some(i => i.id === 'i1')); await edit(A, { deleted: false }); assert((await state(A)).item.some(i => i.id === 'i1'));
-  step('deleting hides an item and can be undone');
+  // Trash
+  const has = async (p, id) => (await state(p)).item.some(i => i.id === id), trash = p => p.evaluate(() => S.trash());
+  await swap(A, B); const lastReviews = await A.evaluate(async () => (await S.history('review', 'i1/forward')).length);
+  await edit(A, { notes: 'edited elsewhere, before' }); await wait(5);
+  await B.evaluate(() => S.remove('item', 'i1')); await wait(5); // B has not seen A's edits
+  await edit(A, { fields: { front: { text: 'edited elsewhere, after' }, back: { text: 'x' } } });
+  await swap(A, B);
+  for (const p of [A, B]) {
+    assert.equal(await has(p, 'i1'), false); const [t] = await trash(p);
+    assert.deepEqual([t.type, t.record.id, t.record.notes, t.record.fields.front.text], ['item', 'i1', 'edited elsewhere, before', 'edited elsewhere, after']);
+    assert(Math.abs(t.deletedAt - Date.now()) < 60000);
+  }
+  await A.evaluate(() => S.restore('item', 'i1')); await swap(A, B);
+  for (const p of [A, B]) { const i = await p.evaluate(() => S.find('item', 'i1')); assert(await has(p, 'i1')); assert.equal(i.fields.front.text, 'edited elsewhere, after'); assert.deepEqual(await trash(p), []); }
+  assert.equal(await A.evaluate(async () => (await S.history('review', 'i1/forward')).length), lastReviews);
+  step('deleted here, edited there: stays deleted, keeps both edits, and restores with them and its reviews');
+  await A.evaluate(() => S.remove('item', 'i4')); await B.evaluate(() => S.remove('deck', 'es'));
+  await A.evaluate(() => S.save([{ type: 'item', ref: 'i6', set: { deck: 'es', layout: 'basic', fields: { front: { text: 'added elsewhere' } } } }])); await swap(A, B);
+  assert.deepEqual([await has(A, 'i5'), await has(A, 'i6')], [false, false]); assert.equal((await trash(A)).find(t => t.type === 'deck').items, 2);
+  await fails(A, () => S.restore('item', 'i4'), 0, /deck was deleted too/); await fails(A, () => S.restore('item', 'i5'), 0, /not in the Trash/);
+  await A.evaluate(() => S.restore('item', 'i4', 'torts')); assert.equal((await A.evaluate(() => S.find('item', 'i4'))).deck, 'torts');
+  await A.evaluate(() => S.restore('deck', 'es')); await swap(A, B); assert.deepEqual(await state(A), await state(B)); assert(await has(B, 'i5') && await has(B, 'i6'));
+  step('a deleted deck takes its items along and brings them back, even one added elsewhere meanwhile');
+
   const m = await A.evaluate(async () => { const d = new Uint8Array([1, 2, 3]).buffer, a = await S.addMedia('image/png', d), b = await S.addMedia('image/png', d), r = await S.getMedia(a); return { once: a === b, id: a, sha: r.sha256, bytes: [...new Uint8Array(r.data)], waiting: (await S.waiting('media')).length }; });
   assert(m.once); assert.deepEqual(m.bytes, [1, 2, 3]); assert.equal(m.waiting, 1);
   const put = (p, bytes) => p.evaluate(([m, b]) => S.mergeMedia({ id: m.id, type: 'image/png', sha256: m.sha, data: new Uint8Array(b).buffer }, true), [m, bytes]);
@@ -108,17 +122,18 @@ const step = m => console.log('ok  ' + m);
   await fails(A, () => S.addMedia('image/svg+xml', new ArrayBuffer(5)), 0, /not supported/);
   step('pictures and sounds: stored once, damaged ones refused');
 
+  await edit(A, { notes: 'not synced yet' });
   const w = await A.evaluate(async () => { const x = await S.waiting('events'); await S.markSynced('events', x.map(r => r.id)); return [x.length > 0, (await S.waiting('events')).length]; });
   assert.deepEqual(w, [true, 0]); step('knows which changes still need syncing');
 
   // Two tabs saving at once
-  const A2 = await load(await A.context().newPage()), c1 = await count(A);
+  const A2 = await load(await A.d.tab()), c1 = await count(A);
   const many = p => p.evaluate(() => Promise.all(Array.from({ length: 50 }, () => S.review('i2/b1', 3, 'flashcards'))));
   await Promise.all([many(A), many(A2)]); assert.equal(await count(A), c1 + 100);
   assert.equal(new Set((await A.evaluate(() => S.history('review', 'i2/b1'))).map(e => e.time)).size, 100); step('two open windows saving at once lose nothing');
 
   // The day is the owner's own
-  const day = await (await device({ timezoneId: 'Pacific/Kiritimati' })).evaluate(() => [F.dayOf(new Date('2026-12-31T12:00:00Z')), F.dayOf(new Date('2026-12-31T09:00:00Z'))]);
+  const day = await (await device({ timezone: 'Pacific/Kiritimati' })).evaluate(() => [F.dayOf(new Date('2026-12-31T12:00:00Z')), F.dayOf(new Date('2026-12-31T09:00:00Z'))]);
   assert.deepEqual(day, ['2027-01-01', '2026-12-31']); step('days follow the local calendar');
 
   // Size: about several years of use
@@ -130,6 +145,6 @@ const step = m => console.log('ok  ' + m);
     const time = async f => { const s = performance.now(); await f(); return Math.round(performance.now() - s); };
     return { merge: await time(() => S.merge(l)), deck: await time(() => S.itemsIn('d1')), review: await time(() => S.review('x1/forward', 3, 'flashcards')) };
   });
-  assert(t.review < 100 && t.deck < 500, JSON.stringify(t)); step(`5,000 items and 50,000 reviews: first load ${t.merge} ms, open a deck ${t.deck} ms, save a review ${t.review} ms`);
-  await browser.close(); server.close();
-})().catch(e => { console.error('FAILED', e); process.exit(1); });
+  assert(t.review < 200 && t.deck < 1000, JSON.stringify(t)); step(`5,000 items and 50,000 reviews: first load ${t.merge} ms, open a deck ${t.deck} ms, save a review ${t.review} ms`);
+  for (const x of [A, B, slow, big]) await x.d.close();
+});
