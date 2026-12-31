@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The browser itself blocks this page from contacting anything except its own host and GitHub's sync address. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#121418">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cramberry">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Cramberry test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><h1>Cramberry <small>device and sync test</small></h1><p id="net" role="status"></p></header>
+<nav id="tabs" aria-label="Sections"></nav>
+<div id="notice"></div>
+<main id="main"></main>
+<p id="toast" role="status" aria-live="polite"></p>
+<script type="module" src="app.js"></script>
+</body>
+</html>
