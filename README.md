@@ -10,3 +10,5 @@ A small test page, not the study app. It checks installing, offline use, storage
 - Changes are only ever added. Each sync uploads at most one batch file per device, plus any new pictures or sounds. For edits to the same card, the latest wins and older versions are kept. All reviews are kept.
 
 Test: `node tests/e2e.js` (needs Playwright). To release a change, raise `VERSION` in both `sw.js` and `app.js`.
+
+The real app is being built in `app/`, separately from the test page. How it stores cards: `app/STORAGE.md`. Test: `node tests/storage.js`.

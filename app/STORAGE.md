@@ -1,0 +1,29 @@
+# How Cramberry stores cards
+
+`format.js` checks changes, `store.js` saves them, `cards.js` turns items into cards. Test: `node tests/storage.js`.
+
+## The idea
+
+Everything saved is a **change**, and changes are only ever added. Current decks and cards are worked out from the changes, so two devices holding the same changes always agree, in whatever order they arrived.
+
+| Change | About | Keys |
+|---|---|---|
+| `deck` | a deck | `name`, `subject`, `examDate`, `deleted` |
+| `layout` | a deck's own fields, and which combinations become cards | `name`, `deck`, `fields`, `cards`, `deleted` |
+| `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `deleted` |
+| `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null` |
+| `settings` | `main` | `newPerDay` |
+| `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms` |
+
+Every change also has `v` (format version), `id`, `ref` (what it is about), `device`, `at` (clock time) and `time` (used for ordering; never earlier than a change that device had already seen).
+
+An **item** is written once and makes one or more **cards**. Each field holds `text`, `image` and `sound`. A passage holds `parts`: `[{ text: "A duty of " }, { text: "care", blank: "b1f…" }]`. Parts sharing a blank id are hidden together. Card ids are `<item>/<part>`.
+
+## Rules
+
+- **Two devices edit the same thing:** the latest edit wins, key by key, and older versions are kept. All of an item's `fields` count as one key, so its front and back are never mixed from two versions. Editing text on one device while moving or pausing the card on another keeps both.
+- **Reviews are all kept.** When a card is next due is worked out from its reviews, not stored as fact.
+- **Deleting hides.** The change log, and so sync and backups, still holds the content. A deletion holds even if another device edits the item later.
+- **Newer apps:** a change this version does not understand is kept and passed on. After an update that does, raise `STATE` in `store.js` to apply it.
+- **Never** reuse or change the id of a field, layout card or blank: reviews are attached to it.
+- **Sample data only** in this repository.

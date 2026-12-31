@@ -1,0 +1,174 @@
+// On-device storage (IndexedDB). The list of changes is the truth and is only ever added to.
+// "records" is the current state worked out from it, and can be rebuilt at any time.
+import { VERSION, problem, understood, later, dayOf } from './format.js';
+
+const DB = 'cramberry-app'; // the Stage 1 test page uses 'cramberry-test'
+const STATE = 1; // raise when the app learns to use new kinds of change, so older ones get applied
+const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+
+let dbp;
+const open = () => dbp ||= openDb().catch(e => { dbp = null; throw e; });
+async function openDb() {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => {
+    const db = r.result;
+    db.createObjectStore('kv');
+    const e = db.createObjectStore('events', { keyPath: 'id' }); // { id, synced: 0 or 1, event }
+    e.createIndex('synced', 'synced');
+    e.createIndex('target', ['event.type', 'event.ref']);
+    const c = db.createObjectStore('records', { keyPath: ['type', 'id'] }); // { type, id, values, stamps }
+    c.createIndex('type', 'type');
+    c.createIndex('deck', ['type', 'values.deck']);
+    const m = db.createObjectStore('media', { keyPath: 'id' }); // { id, synced, type, sha256, data }
+    m.createIndex('synced', 'synced');
+    m.createIndex('sha256', 'sha256');
+    db.createObjectStore('seen'); // sync files already merged
+  };
+  const db = await req(r);
+  db.onversionchange = () => { db.close(); dbp = null; }; // let a newer version of the app upgrade
+  db.onclose = () => { dbp = null; };
+  await run(db, ['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
+    if (!await req(kv.get('device'))) kv.put(crypto.randomUUID(), 'device');
+    if (await req(kv.get('state')) === STATE) return;
+    records.clear();
+    for (const row of await req(events.getAll())) await apply(records, row.event);
+    kv.put(STATE, 'state');
+  });
+  return db;
+}
+// All or nothing: if anything goes wrong, none of it is saved.
+async function run(db, stores, mode, fn) {
+  const t = db.transaction(stores, mode);
+  const end = new Promise((ok, no) => { t.oncomplete = ok; t.onabort = () => no(t.error || new Error('Saving was interrupted')); });
+  let out;
+  try { out = await fn(...stores.map(s => t.objectStore(s))); }
+  catch (e) { end.catch(() => {}); try { t.abort(); } catch {} throw e; }
+  await end;
+  return out;
+}
+const tx = async (stores, mode, fn) => run(await open(), stores, mode, fn);
+
+// ---- Applying changes ----
+
+// Each key keeps its latest value. Gives the same result whatever order changes arrive in.
+async function apply(records, e) {
+  if (!understood(e) || e.type === 'review') return;
+  const r = await req(records.get([e.type, e.ref])) || { type: e.type, id: e.ref, values: {}, stamps: {} };
+  const stamp = { time: e.time, device: e.device, id: e.id };
+  let changed = false;
+  for (const [k, v] of Object.entries(e.set)) {
+    if (Object.hasOwn(r.stamps, k) && later(r.stamps[k], stamp) >= 0) continue;
+    r.values[k] = v; r.stamps[k] = stamp; changed = true;
+  }
+  if (changed) records.put(r); // no need to wait: a failed write cancels the whole save
+}
+const same = (a, b) => {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const k = Object.keys(a);
+  return k.length === Object.keys(b).length && k.every(x => Object.hasOwn(b, x) && same(a[x], b[x]));
+};
+
+// ---- Saving ----
+
+// Saves one or more changes together: [{ type, ref, set }] or [{ type: 'review', card, grade, mode, ms }].
+// Only keys that really changed are recorded, so saving a whole form cannot undo
+// an edit to another key made on another device. Returns the changes recorded.
+export function save(changes) {
+  return tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
+    const device = await req(kv.get('device')), at = Date.now(), out = [];
+    // Never behind a change already seen, so an edit made after seeing another counts as later,
+    // even when one device's clock is wrong. "at" is the plain clock time.
+    let clock = await req(kv.get('clock')) || 0;
+    for (const { type, ref, set, ...rest } of changes) {
+      const e = { v: VERSION, id: crypto.randomUUID(), type, ref, device, time: Math.max(at, clock + 1), at };
+      if (type === 'review') Object.assign(e, { ref: rest.card, card: rest.card, grade: rest.grade, mode: rest.mode, day: dayOf(new Date(at)), ms: rest.ms ?? null });
+      else {
+        const now = (await req(records.get([type, ref])))?.values || {};
+        e.set = Object.fromEntries(Object.entries(set).filter(([k, v]) => !(Object.hasOwn(now, k) && same(now[k], v))));
+        if (!Object.keys(e.set).length) continue;
+      }
+      const bad = problem(e);
+      if (bad) throw new Error(`Not saved: ${bad}`);
+      await req(events.add({ id: e.id, synced: 0, event: e }));
+      await apply(records, e);
+      clock = e.time; out.push(e);
+    }
+    if (out.length) await req(kv.put(clock, 'clock'));
+    return out;
+  });
+}
+export const review = (card, grade, mode, ms) => save([{ type: 'review', card, grade, mode, ms }]);
+
+// Adds changes from another device or a backup. Never alters or removes one that is here.
+// One bad change means none are added. Returns how many were new.
+export async function merge(list, synced = false) {
+  if (!Array.isArray(list)) throw new Error('The data is not in the expected format');
+  for (const e of list) { const bad = problem(e); if (bad) throw new Error(`The data is not in the expected format (${bad})`); }
+  return tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
+    let added = 0, clock = await req(kv.get('clock')) || 0;
+    for (const e of list) {
+      const old = await req(events.get(e.id));
+      if (old) { if (synced && !old.synced) await req(events.put({ ...old, synced: 1 })); continue; }
+      events.add({ id: e.id, synced: synced ? 1 : 0, event: e });
+      await apply(records, e);
+      clock = Math.max(clock, e.time); added++;
+    }
+    if (added) await req(kv.put(clock, 'clock'));
+    return added;
+  });
+}
+
+// ---- Reading ----
+
+const flat = r => r && { ...r.values, id: r.id };
+const live = rows => rows.map(flat).filter(r => !r.deleted);
+export const find = (type, id) => tx(['records'], 'readonly', async s => flat(await req(s.get([type, id]))));
+export const all = type => tx(['records'], 'readonly', async s => live(await req(s.index('type').getAll(type))));
+export const itemsIn = deck => tx(['records'], 'readonly', async s => live(await req(s.index('deck').getAll(['item', deck]))));
+// Every version of a record, or every review of a card, oldest first.
+export const history = (type, ref) => tx(['events'], 'readonly', async s =>
+  (await req(s.index('target').getAll([type, ref]))).map(r => r.event).sort(later));
+export const allChanges = () => tx(['events'], 'readonly', async s => (await req(s.getAll())).map(r => r.event).sort(later));
+
+// ---- Pictures and sounds ----
+
+export const MEDIA = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/ogg'];
+export const MEDIA_MAX = 10 * 1024 * 1024;
+const sha256 = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('');
+function checkMedia(type, data) {
+  if (!MEDIA.includes(type)) throw new Error('That kind of picture or sound is not supported');
+  if (!data.byteLength || data.byteLength > MEDIA_MAX) throw new Error('That picture or sound is empty or over 10 MB');
+}
+// Save a picture or sound first, then the item that uses it. The same file is stored once.
+export async function addMedia(type, data) {
+  checkMedia(type, data);
+  const sha = await sha256(data);
+  return tx(['media'], 'readwrite', async s => {
+    const old = (await req(s.index('sha256').getAll(sha))).find(m => m.type === type);
+    if (old) return old.id;
+    const id = crypto.randomUUID();
+    await req(s.add({ id, synced: 0, type, sha256: sha, data }));
+    return id;
+  });
+}
+// From another device or a backup. Refuses a damaged file. Returns true if it was new.
+export async function mergeMedia({ id, type, sha256: want, data }, synced = false) {
+  if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id)) throw new Error('Bad picture or sound name');
+  checkMedia(type, data);
+  if (await sha256(data) !== want) throw new Error('A picture or sound arrived damaged');
+  return tx(['media'], 'readwrite', async s => {
+    const old = await req(s.get(id));
+    if (old) { if (synced && !old.synced) await req(s.put({ ...old, synced: 1 })); return false; }
+    await req(s.add({ id, synced: synced ? 1 : 0, type, sha256: want, data }));
+    return true;
+  });
+}
+export const getMedia = id => tx(['media'], 'readonly', s => req(s.get(id)));
+
+// ---- For sync (step 2) ----
+
+export const waiting = store => tx([store], 'readonly', s => req(s.index('synced').getAll(0)));
+export const markSynced = (store, ids) => tx([store], 'readwrite', async s => {
+  for (const id of ids) { const r = await req(s.get(id)); if (r && !r.synced) await req(s.put({ ...r, synced: 1 })); }
+});
