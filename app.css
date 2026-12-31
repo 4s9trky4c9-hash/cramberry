@@ -6,7 +6,8 @@ body { margin: 0 auto; max-width: 1000px; padding: env(safe-area-inset-top) max(
 header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0 6px; }
 h1 { font-size: 20px; margin: 0; } h1 small { color: var(--dim); font-weight: 400; font-size: 14px; }
 h2 { font-size: 18px; margin: 0 0 8px; } h3 { font-size: 16px; margin: 16px 0 4px; }
-#net { margin: 0; font-size: 14px; white-space: nowrap; }
+#net { font-size: 14px; white-space: nowrap; background: none; }
+#net.dim { color: var(--dim); } #net.warn { color: var(--warn); }
 nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; background: var(--bg); padding: 8px 0; }
 nav button { flex: 1; min-width: 0; padding: 8px 2px; font-size: 14px; background: none; border-color: transparent; color: var(--dim); }
 nav button[aria-current] { background: var(--card); color: var(--text); border-color: var(--line); }

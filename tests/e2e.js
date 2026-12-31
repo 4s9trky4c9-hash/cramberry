@@ -31,11 +31,12 @@ async function github(route) {
   const device = async (kind, viewport) => {
     const c = await browser.newContext({ viewport, acceptDownloads: true });
     await c.addInitScript(() => { delete window.showSaveFilePicker;
+      Object.defineProperty(navigator, 'onLine', { get: () => true }); // some devices wrongly always say this
       Object.defineProperty(speechSynthesis, 'getVoices', { value: () => [{ name: 'Mónica', lang: 'es-ES', localService: true }, { name: 'Cloud', lang: 'es-MX', localService: false }, { name: 'Samantha', lang: 'en-US', localService: true }] }); });
-    await c.route('https://api.github.com/**', github);
+    await c.route('https://api.github.com/**', r => c.noNet ? r.abort('internetdisconnected') : github(r));
     const p = await c.newPage(); p.setDefaultTimeout(6000);
     p.on('request', q => { if (!/^(http:\/\/localhost|https:\/\/api\.github\.com|blob:)/.test(q.url())) strays.push(q.url()); });
-    p.on('requestfailed', q => console.log('    failed', q.url(), q.failure()?.errorText)); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => /Content Security/.test(m.text()) && errors.push(m.text())); p.on('dialog', d => d.accept());
+    p.on('requestfailed', q => {}); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => /Content Security/.test(m.text()) && errors.push(m.text())); p.on('dialog', d => d.accept());
     await p.goto(url); await p.waitForFunction(() => navigator.serviceWorker.controller); await p.getByText('Ready to open offline').waitFor();
     await p.locator('select').selectOption(kind);
     return p;
@@ -49,6 +50,7 @@ async function github(route) {
   const toast = (p, t) => p.locator('#toast').filter({ hasText: t }).waitFor().catch(async () => { throw new Error('Expected "' + t + '", page says "' + await p.locator('#toast').textContent() + '"'); });
   const sync = async p => { await go(p, 'Sync'); await p.evaluate(() => { document.querySelector('#report').textContent = ''; }); await tap(p, 'Sync now'); await p.locator('#report').filter({ hasText: 'Received' }).waitFor(); return p.locator('#report').textContent(); };
   const revs = async p => { await go(p, 'Card'); await p.getByText(/^Reviews \(/).waitFor(); return p.locator('#reviews li').allTextContents(); };
+  const net = async (p, off) => { p.context().noNet = off; await p.context().setOffline(off); await p.locator('#net').click(); await p.locator('#net').filter({ hasText: off ? 'Offline' : 'Online' }).waitFor(); };
   const step = m => console.log('ok  ' + m);
 
   const A = await device('iPhone', { width: 390, height: 844 });
@@ -56,9 +58,9 @@ async function github(route) {
   await tap(A, 'Play sound'); await tap(A, 'Play, second method'); await A.waitForTimeout(300); assert.equal(await A.locator('#toast').textContent(), 'Saved on this device');
   await A.getByText('1 on this device, 1 online only').waitFor(); assert.equal(await A.getByRole('button', { name: 'Play Mónica' }).count(), 1); assert.equal(await A.getByRole('button', { name: 'Play Cloud' }).count(), 0); assert.equal(await A.getByText('Samantha').count(), 0);
   step('saves the card, plays the sound, lists Spanish voices and blocks online ones');
-  await A.context().setOffline(true); await A.reload(); await A.getByText('here and undamaged').nth(1).waitFor();
+  await net(A, true); await A.reload(); await A.getByText('here and undamaged').nth(1).waitFor();
   await go(A, 'Card'); assert(await A.locator('.flash img').evaluate(i => i.decode().then(() => i.naturalWidth > 0)));
-  await A.context().setOffline(false); step('opens offline with picture and sound intact');
+  await net(A, false); step('opens offline with picture and sound intact');
 
   const connect = async (p, key = 'github_pat_good') => { await go(p, 'Sync'); await p.getByLabel('Private repository').fill('me/sync'); await p.getByLabel('Access key for this device').fill(key); await tap(p, 'Check connection'); };
   await connect(A, 'ghp_classic'); await toast(A, 'not a fine-grained key');
@@ -82,11 +84,11 @@ async function github(route) {
   await go(A, 'Card'); await tap(A, 'Show answer'); await A.locator('.flash').getByText('SECRETANSWER').waitFor(); await A.getByText('Older versions, kept').waitFor();
   step('an edit reaches the other device and the old version is kept');
 
-  await A.context().setOffline(true); await B.context().setOffline(true);
+  await net(A, true); await net(B, true);
   await go(A, 'Card'); for (const g of ['Again', 'Hard', 'Good']) { await tap(A, g); await A.waitForTimeout(150); }
   await go(B, 'Card'); await tap(B, 'Easy'); await B.getByText('Reviews (1)').waitFor();
-  await go(B, 'Sync'); await tap(B, 'Sync now'); await toast(B, 'offline');
-  await A.context().setOffline(false); await B.context().setOffline(false);
+  await go(B, 'Sync'); await tap(B, 'Sync now'); await toast(B, 'Could not reach GitHub');
+  await net(A, false); await net(B, false);
   const before = gh.files.size; gh.clash = 2;
   await Promise.all([sync(A), sync(B)]); assert.equal(gh.files.size, before + 2, 'one batch file per device');
   await sync(A); await sync(B); const [ra, rb] = [await revs(A), await revs(B)];

@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import * as Sync from './sync.js';
-const VERSION = '1';
+const VERSION = '2';
 const CARD = 'sample-card';
 const IMG = '6f1c2a54-0000-4000-8000-000000000001', SND = '6f1c2a54-0000-4000-8000-000000000002';
 // Same id and time 0 on every device, so saving it twice makes no duplicate and it never beats a real edit.
@@ -54,6 +54,16 @@ const installed = () => navigator.standalone === true || matchMedia('(display-mo
 const guess = isIOS ? 'iPhone' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'Windows';
 const rows = pairs => h('dl', {}, pairs.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
 const section = (title, ...kids) => h('section', {}, h('h2', {}, title), ...kids);
+
+// The browser's own answer (navigator.onLine) can wrongly say "online", so ask this page's host for a real reply.
+// HEAD requests skip the offline copy. Only runs when you do something, never on a timer.
+let online = true;
+async function checkNet() {
+  let ok = false;
+  try { ok = (await fetch('./', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(3000) })).ok; } catch { /* no connection */ }
+  online = ok; $('net').textContent = ok ? 'Online' : 'Offline'; $('net').className = ok ? 'dim' : 'warn';
+  return ok;
+}
 
 // ---------- card ----------
 const cards = evs => evs.filter(e => e.type === 'card' && e.cardId === CARD);
@@ -110,7 +120,7 @@ async function viewCard() {
       h('p', { className: 'dim' }, 'If "Play sound" is quiet with the silent switch on, try the second method and note which one worked.'),
       h('h3', {}, 'Review it'),
       h('div', { className: 'grades' }, [1, 2, 3, 4].map(g => h('button', { onclick: act(async () => {
-        await S.addEvent('review', { cardId: CARD, grade: g, offline: !navigator.onLine }); await render(); toast('Review saved on this device');
+        await S.addEvent('review', { cardId: CARD, grade: g, offline: !await checkNet() }); await render(); toast('Review saved on this device');
       }) }, GRADES[g])))),
     h('div', { className: 'stack' },
       section(`Reviews (${revs.length})`,
@@ -136,12 +146,12 @@ function voices() {
   const synth = window.speechSynthesis;
   const speak = v => {
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(word.value), off = !navigator.onLine;
+    const u = new SpeechSynthesisUtterance(word.value); checkNet();
     u.voice = v; u.lang = v.lang; speak.now = u; // held so the browser does not drop it mid-word
     const timer = setTimeout(() => out.textContent = 'Nothing has started. This voice may not work here.', 5000);
     u.onstart = () => { clearTimeout(timer); out.textContent = 'Speaking…'; };
-    u.onend = () => { clearTimeout(timer); out.textContent = off ? `✓ ${v.name} finished with the internet off. Did you hear it?` : `${v.name} finished. Now try it with the internet off.`; };
-    u.onerror = e => { clearTimeout(timer); if (e.error !== 'canceled' && e.error !== 'interrupted') out.textContent = `✗ ${v.name} failed (${e.error})${off ? ' with the internet off' : ''}.`; };
+    u.onend = () => { clearTimeout(timer); out.textContent = !online ? `✓ ${v.name} finished with the internet off. Did you hear it?` : `${v.name} finished. Now try it with the internet off.`; };
+    u.onerror = e => { clearTimeout(timer); if (e.error !== 'canceled' && e.error !== 'interrupted') out.textContent = `✗ ${v.name} failed (${e.error})${online ? '' : ' with the internet off'}.`; };
     synth.speak(u);
   };
   const list = () => {
@@ -320,15 +330,16 @@ let tab = 'Device', turn = 0;
 async function render() {
   const mine = ++turn, shown = tab, kids = await TABS[tab]();
   if (mine !== turn) return;
-  $('tabs').replaceChildren(...Object.keys(TABS).map(t => h('button', { 'aria-current': t === tab ? 'page' : null, onclick: act(async () => { tab = t; await render(); scrollTo(0, 0); }) }, t)));
+  $('tabs').replaceChildren(...Object.keys(TABS).map(t => h('button', { 'aria-current': t === tab ? 'page' : null, onclick: act(async () => { tab = t; checkNet(); await render(); scrollTo(0, 0); }) }, t)));
   $('main').className = 'two'; $('main').replaceChildren(...kids.filter(Boolean)); $('main').dataset.drawn = shown + mine;
 }
-function net() { const on = navigator.onLine; $('net').textContent = on ? 'Online' : 'Offline'; $('net').className = on ? 'dim' : 'warn'; }
 function banner(...kids) { $('notice').append(h('div', { className: 'banner' }, ...kids)); }
 async function start() {
   if (!await S.get('device')) { await S.set('device', crypto.randomUUID()); await S.set('kind', guess); }
   const o = await S.get('opens'); await S.set('opens', { count: (o?.count || 0) + 1, previous: o?.last, last: Date.now() });
-  addEventListener('online', net); addEventListener('offline', net); net();
+  for (const e of ['online', 'offline', 'focus']) addEventListener(e, checkNet);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNet(); });
+  $('net').onclick = checkNet; checkNet();
   if (!installed()) banner(h('strong', {}, 'Install this first.'), h('p', {}, isIOS ? 'In Safari, tap Share, then "Add to Home Screen". Then open it from the Home Screen.'
     : guess === 'Mac' ? 'Safari: File menu, "Add to Dock". Chrome: the install icon in the address bar.' : 'Edge or Chrome: the install icon in the address bar.'),
     h('p', { className: 'dim' }, 'Do the tests in the installed app. It can keep its data separately from this tab.'));

@@ -9,14 +9,12 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 async function api(cfg, path, opt = {}) {
-  const offline = 'This device is offline. Your changes are saved here and will sync later.';
-  if (!navigator.onLine) throw new Error(offline);
   try {
     return await fetch(`${API}/repos/${cfg.repo}${path}`, {
       ...opt, cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60000),
       headers: { Authorization: `Bearer ${cfg.token}`, Accept: opt.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' }
     });
-  } catch { throw new Error(navigator.onLine ? 'Could not reach GitHub. Try again.' : offline); }
+  } catch { throw new Error('Could not reach GitHub. Your changes are saved on this device and will sync later.'); }
 }
 async function fail(r) {
   const m = await r.json().then(j => j.message, () => '');

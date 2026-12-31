@@ -1,7 +1,7 @@
 // Keeps a copy of the page on the device so it opens offline.
 // Only this site's own files pass through here; sync traffic is never stored.
 // Change VERSION (and the one in app.js) with every release.
-const VERSION = '1';
+const VERSION = '2';
 const CACHE = 'cramberry-' + VERSION;
 const FILES = ['./', 'app.css', 'app.js', 'store.js', 'crypt.js', 'sync.js', 'manifest.webmanifest',
   'assets/sample.png', 'assets/sample.wav', 'assets/icon-180.png', 'assets/icon-192.png', 'assets/icon-512.png'];
