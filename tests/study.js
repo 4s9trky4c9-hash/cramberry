@@ -315,6 +315,11 @@ suite(__filename, async ({ browser, url, step }) => {
   }
   assert.deepEqual([...typed].sort(), ['a', 'b', 'b2', 'long', 'p']); await T1.see('You reviewed 4 cards'); assert.deepEqual((await log()).map(String).sort(), ['a/forward,2,type', 'b/forward,1,type', 'b/forward,3,type', 'c/forward,3,flashcards', 'p/b1,3,type']);
   assert.deepEqual(await T1.evaluate(() => bad), []); step('typing answers: Enter checks and continues, the box is ready for the next card, long answers are flipped, each answer is graded once');
+  // A right answer that was only a guess
+  await T1.evaluate(() => S.save([{ type: 'deck', ref: 'gs', set: { name: 'Guesses' } }, { type: 'item', ref: 'gs1', set: { deck: 'gs', layout: 'basic', fields: { front: { text: 'sun' }, back: { text: 'sol' } } } }])); await T1.open('study/gs'); await T1.see('sun'); await wait(230); await put('sol'); await T1.key('Enter'); await T1.see('Comes back in 2 days. If you guessed, in 1 day.'); await shot(T1, 'type-guess'); await wait(230); await T1.tap('I guessed'); await T1.see('Done for today');
+  assert.deepEqual(await T1.evaluate(async () => { const e = (await S.allChanges()).filter(e => e.ref === 'gs1/forward').at(-1); return [e.grade, e.mode, 'said' in e]; }), [2, 'type', false]);
+  await T1.open('practice/' + encodeURIComponent('gs1/forward@library')); await T1.see('sun'); await wait(230); await put('sol'); await T1.key('Enter'); await T1.see('Extra practice.'); assert(!await T1.evaluate(() => document.body.innerText.includes('guessed'))); step('a right typed answer can be marked as a guess, and is not kept as a mix-up');
+  await T1.evaluate(() => S.save([{ type: 'deck', ref: 'gs', set: { deleted: true } }]));
 
   // Exams close together, on the Today screen
   await T1.evaluate(async () => { const l = []; for (const [id, name] of [['t', 'Torts'], ['k', 'Contracts']]) { l.push({ type: 'deck', ref: id, set: { name, newPerDay: 10, examDate: id === 't' ? '2027-03-20' : '2027-03-25' } }); for (let i = 0; i < 300; i++) l.push({ type: 'item', ref: id + i, set: { deck: id, layout: 'basic', fields: { front: { text: 'q' + i }, back: { text: 'a' } } } }); } await S.save(l); });

@@ -132,17 +132,18 @@ function draw(s) {
   const [front, back] = faces(c, s.layouts, s.open), w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day);
   const flash = h('div', { className: 'flash' + (touch() ? ' loose' : ''), 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, back, s.open && extras(c));
   s.box.replaceChildren(h('div', { className: 'top' }, ...barOf(s, c, close, total)),
-    touch() ? swipeable(flash, s.open && SIDES(s).map(x => x[1]), (right, gone) => s.queue[0] === c && mark(s, right ? 3 : 1, gone)) : flash,
+    touch() ? swipeable(flash, s.open && ends(s).map(x => x[1]), (right, gone) => s.queue[0] === c && mark(s, ends(s)[right ? 1 : 0][0], gone)) : flash,
     s.open && touch() ? h('div', { className: 'foot' }, s.extra && h('p', { className: 'dim' }, 'Extra practice. It does not change when this card comes back.'), sides(s, c, w))
       : s.open && s.extra ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Extra practice. It does not change when this card comes back.'), h('div', { className: 'grades two' }, [[1, 'Missed it'], [3, 'Got it']].map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label)))))
       : s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, w[2] === w[4] ? `The last three all come back ${backIn(s, c, w[2]) === 'after exam' ? 'after the exam' : 'in ' + wait(w[2])}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, backIn(s, c, w[g]))))))
       : h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Think of the answer first.'), touch() ? h('button', { type: 'button', className: 'main', onclick: () => flip(s) }, 'Show answer') : button('Show answer', () => flip(s), true)));
 }
-// On a touch screen a card is pushed aside: left for not known, right for known. The line under it says so, and can be tapped instead.
+// On a touch screen a card is pushed aside: left for not known, right for known. The line under it says so, and can be tapped instead. Between them is a lucky guess.
 const touch = () => matchMedia('(pointer: coarse)').matches;
-const SIDES = s => s.extra ? [[1, 'Missed it'], [3, 'Got it']] : [[1, 'Didn\u2019t know'], [3, 'Knew it']];
-const sides = (s, c, w) => h('div', { className: 'sides' }, SIDES(s).map(([g, label]) => { const arrow = h('span', { 'aria-hidden': 'true' }, g === 1 ? '\u2190' : '\u2192'), text = h('span', {}, label + (s.extra ? '' : ' \u00b7 ' + backIn(s, c, w[g])));
-  return h('button', { type: 'button', onclick: act(() => mark(s, g)) }, g === 1 ? [arrow, text] : [text, arrow]); }));
+const SIDES = s => s.extra ? [[1, 'Missed it'], [3, 'Got it']] : [[1, 'Didn\u2019t know'], [2, 'Guessed it'], [3, 'Knew it']];
+const ends = s => [SIDES(s)[0], SIDES(s).at(-1)]; // what a swipe can say; a guess is a tap
+const sides = (s, c, w) => h('div', { className: 'sides' }, SIDES(s).map(([g, label]) => { const back = !s.extra && backIn(s, c, w[g]);
+  return h('button', { type: 'button', 'aria-label': label + (back ? ', ' + back : ''), onclick: act(() => mark(s, g)) }, h('strong', {}, g === 1 && '\u2190 ', label, g === 3 && ' \u2192'), back && h('span', {}, back)); }));
 // An answer given on a touch screen, with a way back. It is saved at once. Undo adds a change that says it should not count.
 async function mark(s, g, gone) {
   const c = s.queue[0], was = { queue: [...s.queue], done: s.done, turns: s.turns }, day = s.day, ms = performance.now() - s.began, e = await grade(s, g, gone);
@@ -189,11 +190,11 @@ function drawTyped(s, c, answer, close, total) {
     k.input.focus(); return;
   }
   const w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day), g = { right: 3, almost: 2, wrong: 1, shown: 1 }[r.result], row = (label, list) => h('div', {}, h('span', { className: 'dim' }, label), h('span', { className: 'typed' }, marked(list)));
-  const next = button('Continue', () => gradeTyped(s, g), true);
+  const guess = g === 3 && !s.extra, next = button('Continue', () => gradeTyped(s, g), true);
   k.result.replaceChildren(h('div', { className: 'check ' + r.result }, h('strong', {}, HEAD[r.result] + (r.result === 'right' && r.off ? `. Check the ${r.off}` : '')),
     r.you && (r.result !== 'right' || r.off) && row('You', r.you), row('Answer', r.right)));
   const back = g => w[g] === 0 ? 'later today' : backIn(s, c, w[g]) === 'after exam' ? 'after the exam' : `in ${wait(w[g])}`;
-  k.foot.replaceChildren(h('p', { className: 'dim' }, s.extra ? 'Extra practice. It does not change when this card comes back.' : `Comes back ${back(g)}.` + (g < 3 && r.you ? ` If counted as right, ${back(3)}.` : '')), next, ...(g < 3 && r.you ? [button('Count it as right', () => gradeTyped(s, 3))] : []));
+  k.foot.replaceChildren(h('p', { className: 'dim' }, s.extra ? 'Extra practice. It does not change when this card comes back.' : `Comes back ${back(g)}.` + (g < 3 && r.you ? ` If counted as right, ${back(3)}.` : guess ? ` If you guessed, ${back(2)}.` : '')), next, ...(guess ? [button('I guessed', () => gradeTyped(s, 2))] : []), ...(g < 3 && r.you ? [button('Count it as right', () => gradeTyped(s, 3))] : []));
   next.focus();
 }
 function submit(s) {
@@ -219,7 +220,7 @@ async function grade(s, g, gone) {
   try {
     const c = s.queue[0];
     // What was typed is kept when it was not right, so the card's own page can show what it gets mixed up with.
-    const said = s.kit && g < 3 ? s.check.said : undefined;
+    const said = s.kit && g < 3 && s.check.result !== 'right' ? s.check.said : undefined;
     const [saved] = await S.review(c.id, g, s.extra ? (s.kit ? 'practice-type' : 'practice') : s.kit ? 'type' : 'flashcards', Math.min(Math.round(performance.now() - s.began), 864e5), said);
     s.queue.shift();
     // A missed card comes back about ten cards later, or at the end. The new state is read back from storage.
@@ -241,5 +242,5 @@ addEventListener('keydown', e => {
   if (e.target.closest?.('.menu')) return;
   if (!s || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === ' ') { e.preventDefault(); flip(s); }
-  else if (s.open && (touch() ? /^[13]$/ : /^[1-4]$/).test(e.key)) act(() => (touch() ? mark : grade)(s, s.extra && e.key !== '1' ? 3 : Number(e.key)))({ currentTarget: null });
+  else if (s.open && (touch() ? /^[1-3]$/ : /^[1-4]$/).test(e.key)) act(() => (touch() ? mark : grade)(s, s.extra && e.key !== '1' ? 3 : Number(e.key)))({ currentTarget: null });
 });

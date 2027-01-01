@@ -61,7 +61,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Replacing or removing a picture never erases the old one, because older versions of the card still name it.
 - **Import cards** (`import.js`): `#/import`, or `#/import/<deck>` to start with an area or folder chosen. `importLink(deck)` is the way in, and can go on any screen. Pasted text is one card on each line, split at the first tab, comma or chosen mark.
 - **Review counter:** counts turns, so a missed card adds one. How far a review is stays on the device (`reviewing`) until it is done or the study day ends, so a reload goes on counting.
-- **On a touch screen** a flashcard is pushed aside (`swipe.js`): right is Good (3), left is Again (1), and there is no Hard or Easy. The answer is saved as the finger lifts, before the card has left. Undo is offered for the last answer only, until the next one. With a mouse, the four buttons and keys 1 to 4 stay.
+- **On a touch screen** a flashcard is pushed aside (`swipe.js`): right is Good (3), left is Again (1). Between them, "Guessed it" is a tap and gives Hard (2). There is no Easy. The answer is saved as the finger lifts, before the card has left. Undo is offered for the last answer only, until the next one. With a mouse, the four buttons and keys 1 to 4 stay.
 - **Before an exam** a better grade never brings a card back sooner than a worse one would have (`less` in `schedule.js`). Test for this and other faults found in use: `node tests/round2.js`.
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
@@ -87,7 +87,8 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Pacing stops on the exam day. A limit of 0 keeps new cards off, exam or not.
   - Nothing about the pace is stored: it is worked out each day from the date and what is left.
 - **Exams close together** (each at most 14 days from the next) are added up on the Today screen. It warns when they come to more than 30 new cards a day and at least a quarter above those decks' own limits.
-- **Typed answers** use the same queue and schedule as flashcards, stored with the mode `type`. `typing.js` checks them. Right counts as Good. Only accents off counts as Hard. Anything else counts as Again, unless the owner chooses "Count it as right". Capitals and sentence punctuation are forgiven, and shown. Answers over 6 words, or with several lines or fields, are flipped instead.
+- **A lucky guess** is the grade Hard (2) under a new name, so older Hard reviews and the schedule are unchanged.
+- **Typed answers** use the same queue and schedule as flashcards, stored with the mode `type`. `typing.js` checks them. Right counts as Good. Only accents off counts as Hard. So does a right answer marked "I guessed", and then what was typed is not kept, because it was no mix-up. Anything else counts as Again, unless the owner chooses "Count it as right". Capitals and sentence punctuation are forgiven, and shown. Answers over 6 words, or with several lines or fields, are flipped instead.
 - **Extra practice** of chosen cards is stored with the mode `practice` or `practice-type`, and never moves the schedule.
 - **Flashcards and typed answers move the schedule.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).
 
