@@ -13,6 +13,8 @@ export function ups(decks) {
   }
   return up;
 }
+// The deck at the top of the library that holds this one, or the deck itself.
+export const topOf = (up, id) => { while (up.get(id)) id = up.get(id); return id; };
 // The ids given and everything inside them. skip: ids not to enter.
 export function within(up, ids, skip = new Set()) {
   const kids = new Map(), out = new Set(ids);

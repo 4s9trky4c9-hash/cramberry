@@ -28,14 +28,14 @@ const layoutField = shape({ id, name: str(200) }, ['id', 'name']);
 const layoutCard = shape({ id, name: str(200), front: list(id, 100), back: list(id, 100) }, ['id', 'front', 'back']);
 
 const KEYS = {
-  deck: { name: str(200), parent: maybe(id), subject: str(200), examDate: maybe(isDay), newPerDay: maybe(whole(0, 9999)), oneBlankADay: flag, deleted: flag },
+  deck: { name: str(200), parent: maybe(id), subject: str(200), examDate: maybe(isDay), newPerDay: maybe(whole(0, 9999)), oneBlankADay: flag, mixOut: flag, deleted: flag },
   layout: { name: str(200), deck: id, deleted: flag,
     fields: v => list(layoutField, 100)(v) && unique(v, f => f.id),
     cards: v => list(layoutCard, 100)(v) && unique(v, c => c.id) },
   item: { deck: id, layout: id, reverseOff: flag, fields, tags: list(str(100, 1), 200), notes: str(TEXT), example: str(TEXT),
     source: maybe(shape({ kind: str(50), title: str(1000), place: str(1000) })), deleted: flag },
-  card: { paused: maybe(v => v === 'always' || isDay(v)) }, // a day means: back on that day
-  settings: {}
+  card: { paused: maybe(v => v === 'always' || isDay(v)), mixOut: flag }, // a day means: back on that day
+  settings: { goalMinutes: whole(0, 600) }
 };
 const REVIEW = shape({ card: cardId, grade: whole(1, 4), mode: str(30, 1), day: isDay, ms: maybe(whole(0, 86400000)) }, ['card', 'grade', 'mode', 'day']);
 

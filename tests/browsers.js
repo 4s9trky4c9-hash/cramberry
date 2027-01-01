@@ -66,7 +66,7 @@ async function suite(file, test) {
     const codes = await Promise.all(Object.keys(engines).map(run));
     process.exit(codes.some(c => c) ? 1 : 0);
   }
-  const root = path.join(__dirname, '..', 'app'), types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', wav: 'audio/wav', webmanifest: 'application/manifest+json' };
+  const root = path.join(__dirname, '..', 'app'), types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', wav: 'audio/wav', webmanifest: 'application/manifest+json' };
   const extra = {}; // tests can add their own addresses
   const server = require('http').createServer((q, r) => {
     const p = q.url.split('?')[0];

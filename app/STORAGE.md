@@ -8,11 +8,11 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 
 | Change | About | Keys |
 |---|---|---|
-| `deck` | a deck | `name`, `parent` (the deck it is in, if any), `subject`, `examDate`, `newPerDay` (5 if missing), `oneBlankADay` (on unless `false`), `deleted` |
+| `deck` | a deck | `name`, `parent` (the deck it is in, if any), `subject`, `examDate`, `newPerDay` (5 if missing), `oneBlankADay` (on unless `false`), `mixOut` (left out of the daily mix), `deleted` |
 | `layout` | a deck's own fields, and which combinations become cards | `name`, `deck`, `fields`, `cards`, `deleted` |
 | `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `reverseOff` (the reverse card is in the Trash), `deleted` |
-| `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null` |
-| `settings` | `main` | nothing yet |
+| `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null`; `mixOut`: left out of the daily mix |
+| `settings` | `main` | `goalMinutes` (10 if missing, 0 for no goal) |
 | `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms` |
 
 `day` is the study day, which runs from 4 a.m. to 4 a.m. in the device's own time zone.
@@ -38,7 +38,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 ## Screens
 
-`app.js` picks the screen, `decks.js` has the library and decks, `trash.js` the Trash, `editor.js` quick add and the card editor, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
+`app.js` picks the screen, `mix.js` has the Today screen, `decks.js` has the library and decks, `trash.js` the Trash, `editor.js` quick add and the card editor, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
 
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
@@ -51,6 +51,11 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Method:** FSRS-6 with its standard values and a 90% target. `tests/fsrs-reference.json` holds results from the official library (ts-fsrs, MIT licence) that ours must match. The schedule is always worked out from the reviews, so the method can change later without touching stored data.
 - **"Again"** brings a card back the same day until it is remembered.
 - **New cards:** each deck has its own daily limit, set when the deck is made. Two suggestions fill in the number: 5 (usual) and 10 (more). Only the number is stored, and the subject plays no part. Decks take turns.
+- **The daily mix** on the Today screen takes cards from every deck. An area is a deck at the top of the library, and its sets are the decks in it that hold cards.
+  - The app's balance is what the limits, exam dates and due reviews come to. A slider changes one area for one study day, on that device only. It is kept as a total for the day, so finished cards are not given again.
+  - Turning an area up adds new cards. Turning it down takes new cards away first, and holds back reviews only when no new ones are left, keeping the ones most at risk of being forgotten.
+  - A set or a single card left out (`mixOut`) stays out, on every device, until it is put back. It still comes up when its own deck is reviewed. Nothing about its schedule changes, so its reviews wait.
+  - Colours and doodles are worked out from a deck's name and id (`look.js`), and are not stored.
 - **Related cards:** one card per entry per day. The one most at risk of being forgotten goes first. A deck can switch this off for blanks; the two directions of a card always stay apart.
 - **Exam dates:** the goal is to start every card a week before the exam and use that week for review.
   - The deck's limit is the normal pace. It rises, to at most double, when that is needed to keep the last week free. It goes higher only if cards would otherwise miss the exam altogether. The app says when it has raised it.

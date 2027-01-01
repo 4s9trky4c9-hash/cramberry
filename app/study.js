@@ -1,30 +1,35 @@
-// The Today screen and flashcards.
+// What to study today, and flashcards. The Today screen itself is in mix.js.
 import * as S from './store.js';
 import { studyDay } from './format.js';
 import { BUILT_IN } from './cards.js';
-import { ups, within } from './tree.js';
+import { ups, within, topOf } from './tree.js';
 import { plan, minutes, rulesFor, together, REVIEW_DAYS } from './plan.js';
 import { check, answerTo } from './typing.js';
-import { auto, warning } from './sync.js';
+import { auto } from './sync.js';
 import { GRADES, waitsWith, addDays } from './schedule.js';
-import { $, h, act, button, section, count, pills, go } from './ui.js';
-import { allDecks, deckTile, totals, finishTile, unfinishedCount } from './decks.js';
+import { $, h, act, toast, button, count, pills, go } from './ui.js';
+import { allDecks } from './decks.js';
 
-// only: ids of decks to study, with everything inside them.
+// The owner's own balance counts for one study day, on this device: { day, want: { area: cards over the whole day } }.
+export const ownBalance = async () => { const b = await S.local.get('balance'); return b?.day === studyDay() ? b.want : {}; };
+// only: ids of decks to study, with everything inside them. Without it, this is the daily mix: every deck except the decks
+// and cards the owner left out of it, in the owner's own balance if there is one.
 export async function today(only = null) {
-  const [items, layouts, progress, cards, decks] = await Promise.all([S.all('item'), S.layouts(), S.progress(), S.all('card'), S.all('deck')]);
+  const [items, layouts, progress, cards, decks, own] = await Promise.all([S.all('item'), S.layouts(), S.progress(), S.all('card'), S.all('deck'), ownBalance()]);
   const day = studyDay(), rules = new Map(decks.map(d => [d.id, rulesFor(d)])), paused = new Map(cards.filter(c => c.paused).map(c => [c.id, c.paused]));
-  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && within(ups(decks), only) }), rules, day, items, layouts, progress };
+  const up = ups(decks), areaOf = id => topOf(up, id), out = new Set(only ? [] : decks.filter(d => d.mixOut).map(d => d.id)), cardsOut = cards.filter(c => c.mixOut).map(c => c.id);
+  if (!only) for (const id of cardsOut) paused.set(id, 'always');
+  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && within(up, only), out, areaOf, want: new Map(only ? [] : Object.entries(own)) }), rules, day, items, layouts, progress, out, cardsOut, areaOf, own: !only && Object.keys(own).length > 0 };
 }
 // Says why cards are being held back, so nothing seems to be missing.
-export function held({ capped, related }) {
-  const why = [capped && `${count(capped, 'new card')} for later days, because of the daily limit`, related && `${count(related, 'card')} kept for another day, because a related card comes first`].filter(Boolean);
+export function held({ capped, related, own }) {
+  const why = [capped && `${count(capped, 'new card')} for later days` + (own ? '' : ', because of the daily limit'), related && `${count(related, 'card')} kept for another day, because a related card comes first`].filter(Boolean);
   return why.length ? h('p', { className: 'dim' }, why.join('. ') + '.') : null;
 }
 
-const longDay = day => new Date(day + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+export const longDay = day => new Date(day + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
 // Exams close together: what their decks come to, with a warning when that is far above the owner's own limits.
-function examsTogether(exams, names) {
+export function examsTogether(exams, names) {
   return together(exams).map(g => h('div', { className: 'exam' + (g.high ? ' high' : '') },
     h('p', {}, `${count(g.decks.length, 'exam')} ${g.from === g.to ? `on ${longDay(g.from)}` : `from ${longDay(g.from)} to ${longDay(g.to)}`}. Together: up to ${count(g.perDay, 'new card')} a day.`),
     h('p', { className: 'dim' }, g.decks.map(id => `${names.get(id)} ${exams.get(id).share}`).join(' · ')),
@@ -45,27 +50,6 @@ export function examNote(deck, exam, cards) {
     h('p', { className: 'dim' }, !cards ? 'No cards in it to study yet.' : !left ? 'Every card has been started.' : left <= room ? `${count(left, 'card')} not started yet. Today has room for ${left === 1 ? 'it' : 'all of them'}.` : `${count(left, 'card')} not started yet. Up to ${count(perDay, 'new card')} a day` + (perDay > limit ? `, raised from your limit of ${limit} so all can be started in time.` : ', your usual limit.')),
     left > 0 && days < REVIEW_DAYS && h('p', { className: 'dim' }, 'The exam is less than a week away, so there is no free week for review before it.'),
     late > 0 && h('p', { className: 'warn' }, `${count(late, 'card')} cannot be started in time, because related cards are kept on different days.`));
-}
-
-export async function todayScreen() {
-  const [decks, t, way, unsynced] = await Promise.all([allDecks(), today(), wayPicker(), warning()]), n = t.queue.length, grouped = new Set(together(t.exams).flatMap(g => g.decks));
-  const tops = decks.filter(d => !d.up), here = totals(decks, t.queue.map(c => [c.item.deck, 1]));
-  const figure = (n, label) => h('div', {}, h('strong', {}, n), h('span', { className: 'dim' }, label));
-  const chosen = new Set(), some = button('Review these', () => go('/study/' + [...chosen].join('+')), true); some.disabled = true;
-  return [h('div', { className: 'one' },
-    h('div', { className: 'head' }, h('div', {}, h('p', { className: 'dim' }, new Date(t.day + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Today')), button('Settings', () => go('/settings'))),
-    unsynced && h('p', { className: 'exam high warn' }, unsynced),
-    !decks.length ? section('', h('p', {}, 'Make a deck to begin.'), button('New deck', () => go('/deck-new'), true))
-      : section('', n ? [h('div', { className: 'figures' }, figure(t.due.toLocaleString(), 'due'), figure(t.fresh.toLocaleString(), 'new'), figure('~' + minutes(t.progress, n), minutes(t.progress, n) === 1 ? 'minute' : 'minutes')),
-        button('Start review', () => go('/study'), true), way, h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.'),
-        decks.filter(d => !grouped.has(d.id) && t.exams.get(d.id)?.left > t.exams.get(d.id)?.room && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.path}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
-        : h('p', {}, t.progress.size ? 'Nothing left to review today.' : 'No cards to study yet.'), held(t)),
-    examsTogether(t.exams, new Map(decks.map(d => [d.id, d.path]))),
-    decks.length > 1 && n > 0 && h('details', {}, h('summary', {}, 'Mix only some decks'), h('div', { className: 'pills', role: 'group', 'aria-label': 'Decks to mix' }, decks.map(d => h('button', { type: 'button', 'aria-pressed': 'false', onclick: e => {
-      if (!chosen.delete(d.id)) chosen.add(d.id); e.currentTarget.setAttribute('aria-pressed', String(chosen.has(d.id))); some.disabled = !chosen.size;
-    } }, d.path))), decks.some(d => d.up) && h('p', { className: 'dim' }, 'A deck brings along the decks inside it.'), some),
-    finishTile(unfinishedCount(t.items, t.layouts)),
-    decks.length > 0 && h('h2', { className: 'dim' }, 'Decks'), tops.map(d => deckTile(d, here.get(d.id) ? `${here.get(d.id)} today` : '')))];
 }
 
 // ---- Flashcards ----
@@ -109,12 +93,18 @@ function draw(s) {
   if (answer) return drawTyped(s, c, answer, close, total);
   s.kit = null; s.box.classList.remove('typing');
   const [front, back] = faces(c, s.layouts, s.open), w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day);
-  s.box.replaceChildren(h('div', { className: 'top' }, ...topOf(s, c, close, total)),
+  s.box.replaceChildren(h('div', { className: 'top' }, ...barOf(s, c, close, total)),
     h('div', { className: 'flash', 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, back, s.open && extras(c)),
     s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, w[2] === w[4] ? `The last three all come back ${backIn(s, c, w[2]) === 'after exam' ? 'after the exam' : 'in ' + wait(w[2])}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, backIn(s, c, w[g]))))))
       : h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Think of the answer first.'), button('Show answer', () => flip(s), true)));
 }
-const topOf = (s, c, close, total) => [close, h('div', {}, h('progress', { max: total, value: s.done, 'aria-label': 'Progress' }), h('p', { className: 'dim' }, `${s.done + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`))];
+const barOf = (s, c, close, total) => [close, h('div', {}, h('progress', { max: total, value: s.done, 'aria-label': 'Progress' }), h('p', { className: 'dim' }, `${s.done + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`)), !s.ids && menu(s, c)];
+// In the daily mix, a card can be left out of it until the owner puts it back. Its own deck's review still has it.
+const menu = (s, c) => h('details', { className: 'menu' }, h('summary', { 'aria-label': 'More for this card' }, '⋯'), button('Leave out of the mix', async () => {
+  if (s.busy) return; s.busy = true;
+  try { await S.save([{ type: 'card', ref: c.id, set: { mixOut: true } }]); s.queue = s.queue.filter(x => x.id !== c.id); s.open = false; draw(s); } finally { s.busy = false; }
+  toast('Left out of the daily mix.', async () => { await S.save([{ type: 'card', ref: c.id, set: { mixOut: false } }]); if (active() === s && !s.open) { s.queue.unshift(c); draw(s); } toast('Back in the mix.'); });
+}));
 
 // ---- Typing the answer ----
 const marked = list => list.map(([t, off]) => off ? h('u', {}, t) : t);
@@ -129,7 +119,7 @@ function kitFor(s) {
 }
 function drawTyped(s, c, answer, close, total) {
   const k = s.kit || kitFor(s), r = s.check;
-  k.top.replaceChildren(...topOf(s, c, close, total));
+  k.top.replaceChildren(...barOf(s, c, close, total).filter(Boolean));
   k.flash.replaceChildren(...[faces(c, s.layouts, s.open)[0], s.open && extras(c)].filter(Boolean));
   k.label.textContent = c.card.blank ? 'What is missing?' : 'Your answer'; k.input.readOnly = s.open;
   if (!s.open) {
@@ -182,6 +172,7 @@ addEventListener('keydown', e => {
   const s = active();
   // While typing, keys belong to the box and its buttons. Holding Enter must not skip past the result.
   if (s?.kit) { if (e.repeat && e.key === 'Enter') e.preventDefault(); return; }
+  if (e.target.closest?.('.menu')) return;
   if (!s || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === ' ') { e.preventDefault(); flip(s); }
   else if (s.open && /^[1-4]$/.test(e.key)) act(() => grade(s, Number(e.key)))({ currentTarget: null });

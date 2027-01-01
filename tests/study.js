@@ -170,9 +170,9 @@ suite(__filename, async ({ browser, url, step }) => {
       { type: 'item', ref: 'i2', set: { deck: 'law', layout: 'cloze', fields: { passage: { parts: [t('Negligence needs '), { text: 'duty', blank: 'b1' }, t(' and '), { text: 'breach', blank: 'b2' }] } } } },
       { type: 'item', ref: 'i3', set: { deck: 'es', layout: 'basic', fields: { front: t('unfinished') } } }]);
   });
-  await A.open('library'); await A.open(''); await A.see('Start review'); await A.see('2 cards kept for another day'); await shot(A, 'today');
-  assert.deepEqual(await A.evaluate(() => [...document.querySelectorAll('.figures strong')].map(e => e.textContent)), ['0', '2', '~1']);
-  await A.tap('Start review'); await A.see('1 of 2'); assert(await A.evaluate(() => getComputedStyle(document.querySelector('nav')).display === 'none'));
+  await A.open('library'); await A.open(''); await A.see('Start the mix'); await A.see('2 cards kept for another day'); await shot(A, 'today');
+  assert.deepEqual(await A.evaluate(() => [document.querySelector('.sum').textContent, [...document.querySelectorAll('.layer')].map(e => e.textContent)]), ['2 cards, about 1 minute', ['Spanish 1', 'Torts 1']]);
+  await A.tap('Start the mix'); await A.see('1 of 2'); assert(await A.evaluate(() => getComputedStyle(document.querySelector('nav')).display === 'none'));
   const first = await A.text(); assert(!/the book|Leo|Sample/.test(first) && !/needs duty and/.test(first), first);
   const isLaw = /Negligence/.test(first); await shot(A, 'question');
   await wait(230); await A.tap('Show answer'); await A.see('How well'); const shown = await A.text();
@@ -189,7 +189,7 @@ suite(__filename, async ({ browser, url, step }) => {
 
   // Late at night is still the same day; 4 a.m. starts the next.
   await A.evaluate(() => at('2027-03-02T03:50')); await A.open('library'); await A.open(''); await A.see('Nothing left to review today'); await A.see('Monday, March 1');
-  await A.evaluate(() => at('2027-03-02T04:01')); await A.open('library'); await A.open(''); await A.see('Tuesday, March 2'); await A.see('Start review');
+  await A.evaluate(() => at('2027-03-02T04:01')); await A.open('library'); await A.open(''); await A.see('Tuesday, March 2'); await A.see('Start the mix');
   step('at 3:50 a.m. it is still yesterday, at 4:01 a.m. a new day');
 
   // Keyboard, with real keys in both engines
@@ -216,12 +216,12 @@ suite(__filename, async ({ browser, url, step }) => {
   await A.open('deck/es'); await A.see('because of the daily limit'); await A.evaluate(() => { [...document.querySelectorAll('button')].find(b => /^Review \d/.test(b.textContent)).click(); }); await A.until(() => location.hash === '#/study/es'); await A.see('· Spanish');
   const mix = await A.evaluate(async () => { const f = async o => { const t = await T.today(o); return [t.fresh, [...new Set(t.queue.map(c => c.item.deck))].sort()]; }; return [await f(['es']), await f(['law']), await f(['es', 'law'])]; });
   assert(mix[0][0] <= 1); assert.deepEqual([mix[0][1], mix[1][1], mix[2][1]], [['es'], ['law'], ['es', 'law']]);
-  await A.open(''); await A.evaluate(() => { document.querySelector('details').open = true; }); await A.tap('Torts'); await A.tap('Review these'); await A.until(() => location.hash === '#/study/law'); await A.see('· Torts');
+  await A.open('study/law'); await A.see('· Torts'); assert(!await A.evaluate(() => document.querySelector('.menu')), 'only the mix has the card menu');
   // A deck inside another: reviewing the outer one includes it, each with its own limit; Today counts it once, under the outer one.
   const nested = await A.evaluate(async () => { const all = await T.today(); await S.save([{ type: 'deck', ref: 'law', set: { parent: 'es' } }]); const ids = o => T.today(o).then(t => t.queue.map(c => c.id).sort().join()), r = [await ids(['es']) === await ids(null), await ids(['law', 'es']) === await ids(null), [...new Set((await T.today(['law'])).queue.map(c => c.item.deck))].join(), (await T.today()).queue.length === all.queue.length, all.queue.length]; return r; });
-  assert.deepEqual(nested.slice(0, 4), [true, true, 'law', true]); await A.open(''); await A.see(`${nested[4]} today`); assert.equal(await A.evaluate(() => [...document.querySelectorAll('a.tile')].filter(t => /deck\//.test(t.hash)).length), 1); await A.evaluate(() => { document.querySelector('details').open = true; }); await A.see('Spanish › Torts');
+  assert.deepEqual(nested.slice(0, 4), [true, true, 'law', true]); await A.open(''); await A.see(`Spanish ${nested[4]}`); assert.deepEqual(await A.evaluate(() => [document.querySelectorAll('.area').length, [...document.querySelectorAll('.chips button')].map(b => b.textContent)]), [1, ['Spanish', 'Torts']]);
   await A.evaluate(() => S.save([{ type: 'deck', ref: 'law', set: { parent: null } }]));
-  step('the limit of each deck can be changed, and one blank a day switched off; study one deck, or mix the ones you choose');
+  step('the limit of each deck can be changed, and one blank a day switched off; study one deck, or several');
 
   // An exam date, from the deck form to the deck and Today screens
   const date = v => A.evaluate(v => { document.querySelector('input[type=date]').value = v; }, v);
@@ -240,11 +240,63 @@ suite(__filename, async ({ browser, url, step }) => {
   step('an empty deck, and an exam less than a week away, are described correctly; ending a deck\'s review returns to it');
   step('an exam date can be set, moved past and cleared; the deck and Today say when it raises the limit');
 
+  // ---- The balance between areas ----
+  const mixed = await A.evaluate(() => {
+    let seed = 7; const pick = n => (seed = seed * 48271 % 2147483647) % n, t = text => ({ text }), out = { raised: 0, lowered: 0, held: 0, same: 0 };
+    for (let run = 0; run < 400; run++) {
+      const day = '2027-03-20', decks = ['a1', 'a2', 'b1', 'c1'], areaOf = d => d[0], items = [], progress = new Map(), rules = new Map(decks.map(d => [d, { limit: pick(5), apart: !!pick(2), exam: pick(4) ? null : X.addDays(day, 1 + pick(40)) }])); let k = 0;
+      for (const d of decks) for (let i = 0, n = pick(14); i < n; i++) {
+        const id = d + i, kind = pick(3); items.push({ id, deck: d, layout: ['basic', 'both', 'cloze'][kind], fields: kind === 2 ? { passage: { parts: [{ text: 'x', blank: 'b1' }, t(' and '), { text: 'y', blank: 'b2' }] } } : { front: t('f'), back: t('b') } });
+        for (const part of kind === 2 ? ['b1', 'b2'] : kind ? ['forward', 'backward'] : ['forward']) if (!pick(3)) progress.set(id + '/' + part, [[++k, 'd', 'r' + k, pick(4) ? X.addDays(day, -1 - pick(12)) : day, 1 + pick(4), 'flashcards', 1000]]);
+      }
+      const base = { items, layouts: new Map(), progress, today: day, rules, areaOf }, plain = P.plan({ ...base, random: () => .5 }), want = new Map([...plain.areas].filter(() => pick(3)).map(([a, x]) => [a, x.done + pick(x.most + 6)])), p = P.plan({ ...base, want, random: () => .5 });
+      const of = (p, a) => p.queue.filter(c => areaOf(c.item.deck) === a), bad = why => { throw new Error(`run ${run}: ${why} ${JSON.stringify([...p.areas])} ${JSON.stringify([...want])}`); };
+      if (p.queue.length !== p.due + p.fresh || new Set(p.queue.map(c => c.id)).size !== p.queue.length) bad('lost or doubled a card');
+      for (const [a, x] of p.areas) {
+        const mine = of(p, a), was = plain.areas.get(a), aim = want.has(a) ? Math.max(0, want.get(a) - x.done) : x.auto;
+        if (mine.length !== x.n || of(plain, a).length !== was.n || was.n !== was.auto || x.auto !== was.auto) bad('wrong count');
+        if (x.n > aim || (x.n < aim && x.n !== x.most)) bad('did not follow the slider');
+        if (x.n < x.reviews && mine.some(c => !c.state)) bad('held a review back while giving a new card');
+        if (x.n < x.reviews && x.n) { const kept = new Set(mine.map(c => c.id)), zero = of(P.plan({ ...base, want: new Map([[a, x.done + x.reviews]]), random: () => .5 }), a).filter(c => c.state); if (zero.length && Math.max(...mine.map(c => c.r)) > Math.min(...zero.filter(c => !kept.has(c.id)).map(c => c.r), 2) + 1e-9) bad('did not keep the ones most at risk'); out.held++; }
+        for (const d of decks) if (areaOf(d) === a && !rules.get(d).limit && mine.some(c => c.item.deck === d && !c.state) && !of(plain, a).some(c => c.item.deck === d && !c.state)) bad('gave new cards from a deck that has them switched off');
+        if (x.n > was.n) out.raised++; else if (x.n < was.n) out.lowered++; else out.same++;
+      }
+    }
+    return out;
+  });
+  assert(mixed.raised > 50 && mixed.lowered > 50 && mixed.held > 20, JSON.stringify(mixed)); step(`the balance: 400 random days, areas raised ${mixed.raised} and lowered ${mixed.lowered} times, new cards always give way before reviews`);
+
+  // ---- The daily mix on screen ----
+  const M = await device({ width: 390, height: 844 }), slide = (i, v) => M.evaluate(([i, v]) => { const s = document.querySelectorAll('input[type=range]')[i]; s.value = v; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); }, [i, v]), jar = () => M.evaluate(() => [...document.querySelectorAll('.layer')].map(e => e.hidden ? '' : e.textContent)), queue = (only) => M.evaluate(async o => { const t = await T.today(o), n = {}; for (const c of t.queue) n[c.item.deck] = (n[c.item.deck] || 0) + 1; return n; }, only || null), chip = (t, on) => M.evaluate(([t, on]) => { const b = [...document.querySelectorAll('.chips button')].find(b => b.textContent === t); if (b.getAttribute('aria-pressed') !== String(!on)) throw new Error(t + ' is already so'); b.click(); }, [t, on]);
+  await M.evaluate(async () => { const l = [], D = (ref, name, parent) => l.push({ type: 'deck', ref, set: { name, parent: parent || null } }); D('es', 'Spanish'); D('w', 'Words', 'es'); D('v', 'Verbs', 'es'); D('law', 'Law'); D('empty', 'Nothing in it');
+    for (const d of ['w', 'v', 'law']) for (let i = 0; i < 12; i++) l.push({ type: 'item', ref: d + i, set: { deck: d, layout: 'basic', fields: { front: { text: `${d} q${i}` }, back: { text: 'a' } } } }); await S.save(l); });
+  await M.open('library'); await M.open(''); await M.see('15 cards, about 3 minutes'); assert.deepEqual(await jar(), ['Law 5', 'Spanish 10']); await M.see('This is the app’s balance.'); await M.gone('Nothing in it'); await shot(M, 'mix');
+  assert.deepEqual(await M.evaluate(() => [...document.querySelectorAll('.sticker')].map(e => e.className.split(' ')[1])), ['purple', 'yellow']);
+  await slide(0, 9); await slide(1, 4); await M.see('13 cards'); await M.see('Your own balance, for today.'); assert.deepEqual(await jar(), ['Law 9', 'Spanish 4']); await M.until(async () => Object.keys((await S.local.get('balance')).want).length === 2); const own = await queue(); assert.equal(own.law, 9); assert.equal(own.w + own.v, 4); await shot(M, 'mix-own');
+  await M.evaluate(async () => { for (let i = 0; i < 9; i++) { const c = (await T.today()).queue.find(c => c.item.deck === 'law'); if (!c) throw new Error('stopped at ' + i); await S.review(c.id, 4, 'flashcards', 20000); } }); assert.equal((await queue()).law, undefined, 'finished cards are not given again');
+  await M.open('library'); await M.open(''); assert.deepEqual(await jar(), ['', 'Spanish 4']); await M.see('3 done'); await M.see('1 of the last 7 days');
+  await M.tap('Back to the app’s balance'); await M.until(async () => !await S.local.get('balance')); await M.see('This is the app’s balance.'); assert.deepEqual(await jar(), ['', 'Spanish 10']); await slide(1, 1); await M.until(async () => (await S.local.get('balance'))?.want.es === 1);
+  await M.evaluate(() => at('2027-03-02T09:00')); await M.open('library'); await M.open(''); await M.see('This is the app’s balance.'); assert.deepEqual(await jar(), ['Law 3', 'Spanish 10']); step('sliders move the jar at once, count over the whole day, and last until the next study day');
+  // Sets
+  await M.evaluate(() => { document.querySelectorAll('.sets')[1].click(); }); await M.until(() => document.querySelector('main').dataset.screen === 'mix'); await M.see('3 of 3 sets are in'); await M.see('None. To leave a card out'); await chip('Verbs', false); await M.see('2 of 3 sets are in'); await M.see('1 set left out until you put it back.'); await M.see('1 of 2 in'); await shot(M, 'mix-sets');
+  assert.deepEqual(await queue(), { law: 3, w: 5 }); assert.deepEqual(await queue(['es']), { w: 5, v: 5 }, 'its own review still has it'); await M.tap('Done'); await M.until(() => document.querySelector('main').dataset.screen === ''); await M.see('1 of 2 in'); await M.see('Cards due there will wait.');
+  await M.evaluate(() => at('2027-03-09T09:00')); await M.open('library'); await M.open(''); await M.see('1 of 2 in'); assert.equal((await queue()).v, undefined);
+  await M.evaluate(() => S.save([{ type: 'deck', ref: 'v', set: { examDate: '2027-04-01' } }])); await M.open('library'); await M.open(''); await M.see('Spanish › Verbs is left out, and its exam is on April 1, 2027.');
+  await M.evaluate(() => S.save([{ type: 'deck', ref: 'w', set: { mixOut: true } }, { type: 'deck', ref: 'law', set: { mixOut: true } }])); await M.open('library'); await M.open(''); await M.see('Every set is left out.'); assert(await M.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent === 'Start the mix').hidden)); await M.open('study'); await M.see('Nothing to review');
+  await M.open('mix'); await chip('Verbs', true); await M.see('1 of 3 sets are in'); assert.deepEqual(Object.keys(await queue()), ['v']); await M.evaluate(() => S.save([{ type: 'deck', ref: 'w', set: { mixOut: false } }, { type: 'deck', ref: 'law', set: { mixOut: false } }])); step('a set left out stays out of the mix until it is put back, but not out of its own review; an exam in it is pointed out');
+  // Single cards
+  await M.open('study'); await M.see('1 of'); const had = Object.values(await queue()).reduce((a, b) => a + b), face = await M.evaluate(() => document.querySelector('.face').textContent); await M.evaluate(() => { document.querySelector('.menu').open = true; }); await M.tap('Leave out of the mix'); await M.see('Left out of the daily mix.'); await M.until(f => document.querySelector('.face').textContent !== f, face);
+  await M.tap('Undo'); await M.see('Back in the mix.'); assert.equal(await M.evaluate(() => document.querySelector('.face').textContent), face); await M.evaluate(() => { document.querySelector('.menu').open = true; }); await shot(M, 'card-menu'); await M.tap('Leave out of the mix'); await M.until(f => document.querySelector('.face').textContent !== f, face);
+  assert(!await M.evaluate(async f => (await T.today()).queue.some(c => c.item.fields.front.text === f), face)); await M.open('mix'); await M.see(face); await M.tap('Put back'); await M.see('None. To leave a card out'); assert.equal(Object.values(await queue()).reduce((a, b) => a + b), had); step('one card can be left out during a review, undone, and put back');
+  // The goal
+  await M.open('settings'); await M.tap('No goal'); await M.until(async () => (await S.find('settings', 'main'))?.goalMinutes === 0); await M.open(''); await M.see('of the last 7 days'); await M.gone('Goal:'); await M.open('settings'); await M.tap('20 minutes'); await M.until(async () => (await S.find('settings', 'main')).goalMinutes === 20); await M.open(''); await M.see('Goal: 20 minutes a day');
+  assert(await M.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('button, main a, input')].every(e => !e.offsetParent || e.getBoundingClientRect().height >= 43.5))); assert.deepEqual(await M.evaluate(() => window.bad), []); await M.d.close(); step('the goal can be changed or switched off');
+
   // Typing the answer, with real keys
   const T1 = await device({ width: 390, height: 844 });
   await T1.evaluate(async () => { const t = text => ({ text }), card = (ref, f, b, more) => ({ type: 'item', ref, set: { deck: 'es', layout: 'basic', fields: { front: t(f), back: t(b) }, ...more } });
     await S.save([{ type: 'deck', ref: 'es', set: { name: 'Spanish', newPerDay: 20 } }, card('a', 'coffee', 'el café', { example: 'Un café, por favor.' }), card('b', 'book', 'el libro'), card('c', 'a long one', 'one two three four five six seven eight'), { type: 'item', ref: 'p', set: { deck: 'es', layout: 'cloze', fields: { passage: { parts: [t('Yo '), { text: 'hablo', blank: 'b1' }, t(' español.')] } } } }]); });
-  await T1.open('library'); await T1.open(''); await T1.tap('Type the answer'); await T1.see('Long answers still come as flashcards'); await shot(T1, 'today-type'); await T1.tap('Start review');
+  await T1.open('library'); await T1.open(''); await T1.tap('Type the answer'); await T1.see('Long answers still come as flashcards'); await shot(T1, 'today-type'); await T1.tap('Start the mix');
   const typed = [], log = () => T1.evaluate(async () => (await S.allChanges()).filter(e => e.type === 'review').map(e => [e.ref, e.grade, e.mode])), put = v => T1.evaluate(v => { document.querySelector('.typing input').value = v; }, v), box1 = () => T1.evaluate(() => { const i = document.querySelector('.typing input'); return i && [i.value, i.readOnly, document.activeElement === i]; });
   for (let i = 0; i < 6; i++) {
     await T1.until(() => /Show answer|What is missing|Your answer|Done for today/.test(document.body.innerText) && !document.querySelector('.check')); await wait(230); const screen = await T1.evaluate(() => document.body.innerText); if (/Done for today/.test(screen)) break;

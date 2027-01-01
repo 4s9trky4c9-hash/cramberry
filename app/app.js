@@ -1,7 +1,8 @@
 // Chooses the screen for the current address and draws it.
 import { $, h, toast, clearToast, leave } from './ui.js';
 import { settingsScreen, refreshSync } from './sync-screen.js';
-import { todayScreen, studyScreen } from './study.js';
+import { studyScreen } from './study.js';
+import { todayScreen, mixScreen } from './mix.js';
 import { library, deckScreen, deckForm, toFinish } from './decks.js';
 import { takeOver, setUp } from './install.js';
 import { trashScreen } from './trash.js';
@@ -9,7 +10,7 @@ import { start as startSync, auto } from './sync.js';
 import { quickAdd, editor } from './editor.js';
 
 const SCREENS = {
-  '': todayScreen, study: studyScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
+  '': todayScreen, mix: mixScreen, study: studyScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
   quick: quickAdd, add: deck => editor({ deck }), item: id => editor({ id }), settings: () => settingsScreen(render)
 };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', d); s.append(p); return s; };
@@ -23,16 +24,16 @@ async function render() {
   if (mine !== turn) return;
   document.body.classList.toggle('studying', name === 'study');
   $('main').replaceChildren(...kids.filter(Boolean)); $('main').dataset.screen = here;
-  for (const a of $('nav').children) { const on = a.hash === '#/' + ({ '': '', settings: '', quick: 'quick' }[name] ?? 'library'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  for (const a of $('nav').children) { const on = a.hash === '#/' + ({ '': '', mix: '', settings: '', quick: 'quick' }[name] ?? 'library'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   if (shown?.startsWith('study') && name !== 'study') auto(); // a review just ended
   if (shown !== here || leave.fresh) { scrollTo(0, 0); $('main').querySelector('[data-first]')?.focus(); }
   shown = here; leave.fresh = false;
 }
 // After a background sync: show what arrived, unless that would disturb something.
 function synced(out) {
-  const name = address().split('/')[0], busy = leave.dirty?.() || document.querySelector('main details[open]') || $('toast').querySelector('button');
+  const name = address().split('/')[0], busy = leave.dirty?.() || document.querySelector('main details[open]') || $('toast').querySelector('button') || document.querySelector('input[type=range]:active');
   if (name === 'settings') refreshSync().catch(e => console.error(e));
-  else if (out?.received && !busy && ['', 'library', 'deck', 'finish', 'trash'].includes(name)) draw();
+  else if (out?.received && !busy && ['', 'mix', 'library', 'deck', 'finish', 'trash'].includes(name)) draw();
 }
 const draw = () => render().catch(e => { console.error(e); toast(e.message || 'Something went wrong'); });
 function start() {

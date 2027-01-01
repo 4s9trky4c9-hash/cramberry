@@ -3,13 +3,14 @@ import * as S from './store.js';
 import * as Sync from './sync.js';
 import { exportBackup, importBackup } from './backup.js';
 import { dayOf } from './format.js';
-import { h, toast, act, button, section, rows, count, field } from './ui.js';
+import { h, toast, act, button, section, rows, count, field, pills } from './ui.js';
 import { allDecks, back, limitBox, readLimit } from './decks.js';
+import { goalOf } from './mix.js';
 import { installed, version } from './install.js';
 import { rulesFor } from './plan.js';
 
 let render;
-export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, back('/', 'Today'), h('h1', {}, 'Settings')), await viewStudy(), await viewSync(), await viewBackup(), await viewDevice()]; }
+export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, back('/', 'Today'), h('h1', {}, 'Settings')), await viewStudy(), await viewGoal(), await viewSync(), await viewBackup(), await viewDevice()]; }
 
 async function viewDevice() {
   const [v, kept] = await Promise.all([version(), navigator.storage?.persisted?.()]);
@@ -28,6 +29,11 @@ async function viewStudy() {
       if (changes.length) await S.save(changes);
       await render(); toast('Limits saved.');
     })));
+}
+
+async function viewGoal() {
+  return section('Daily goal', pills('Minutes a day', [[5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [30, '30 minutes'], [45, '45 minutes'], [0, 'No goal']], await goalOf(), v => S.save([{ type: 'settings', ref: 'main', set: { goalMinutes: v } }]).catch(e => toast(e.message))),
+    h('p', { className: 'dim' }, 'Only the small bar on the Today screen uses it. It never changes which cards you get.'));
 }
 
 const size = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' KB';
