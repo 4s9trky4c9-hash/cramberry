@@ -1,7 +1,7 @@
 // The library, one area, folder or set (all stored as decks), their form, "Move to", and the list of cards to finish.
 import * as S from './store.js';
 import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
-import { today, held, examNote, wayPicker } from './study.js';
+import { today, heldShort, examNote, wayChoice } from './study.js';
 import { PRESETS, USUAL_LIMIT, REVIEW_DAYS } from './plan.js';
 import { studyDay } from './format.js';
 import { inOrder, ups, within } from './tree.js';
@@ -93,19 +93,29 @@ export async function deckScreen(id) {
   const [{ decks, items: every, kinds }, layouts, t] = await Promise.all([allPlaces(), S.layouts(), today([id])]), deck = decks.find(d => d.id === id);
   if (!deck) return [h('div', { className: 'one' }, back('/library', 'Library'), h('p', {}, 'That is not here. It may have been deleted.'))];
   const kind = kinds.get(id), items = every.filter(i => i.deck === id), kids = decks.filter(d => d.up === id), up = decks.find(d => d.id === deck.up), due = t.queue.length, sum = sums(decks, every, layouts, t);
-  const total = sum.n(id), inner = [...within(ups(decks), [id])].filter(d => d !== id), part = (title, list) => { const mine = kids.filter(d => (kinds.get(d.id) === 'set') === (title === 'Sets')); return mine.length > 0 && group(title, mine.length, h('ul', { className: 'joined' }, mine.map(d => h('li', {}, placeRow(d, sum))))); };
-  const group = (title, size, ...rest) => h('section', { className: 'group' }, h('h2', {}, title, ' ', h('span', { className: 'dim' }, size.toLocaleString())), ...rest);
+  const total = sum.n(id), name = NAMES[kind][0], group = (title, list) => h('section', { className: 'group' }, h('h2', {}, title), list);
+  const part = (title, mine) => mine.length > 0 && group(title, h('ul', { className: 'joined' }, mine.map(d => h('li', {}, placeRow(d, sum)))));
+  const cardList = () => list(items, layouts, null, (i, k) => h('a', { href: '#/item/' + i.id }, h('span', { className: 'words' }, h('strong', { className: 'clip' }, summary(i)), h('span', { className: k ? 'dim clip' : 'warn' }, k ? answer(i) || count(k, 'card') : 'To finish')), line('M9 5l7 7-7 7')));
+  // The same order for all three: what it is, the review, what is in it. Everything that adds something is one row of the list.
   return [h('div', { className: 'deck' },
     h('header', {}, h('a', { className: 'round', href: up ? '#/deck/' + up.id : '#/library', 'aria-label': 'Back to ' + (up ? up.name : 'Library') }, line('M15 4l-8 8 8 8')),
-      h('div', {}, h('h1', {}, deck.name), h('p', { className: 'dim' }, up && up.path + ' · ', count(total, 'card'), inner.length > 0 && ` in ${join(kindCount(inner, kinds))}`)),
-      h('button', { type: 'button', className: 'round', 'aria-label': 'Edit ' + NAMES[kind][0], onclick: () => go('/deck-edit/' + id) }, line('M4 20l1-5L16 4l4 4L9 19z'))),
-    h('div', { className: 'do' }, due > 0 && [button(`Review ${count(due, 'card')}`, () => go('/study/' + id), true), await wayPicker()], !due && total > 0 && h('p', { className: 'dim' }, 'Nothing to review right now.'),
-      held(t), (kind === 'set' || items.length > 0) && examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0), items.length > 0 || kids.length > 0),
-      kind === 'set' ? h('div', { className: 'two single' }, button([line('M12 5v14M5 12h14'), 'Add cards'], () => go('/add/' + id), !due && !total))
-        : [h('div', { className: 'two' }, button([line('M12 5v14M5 12h14'), 'New set'], () => go('/deck-new/' + id), !due && !total), button([line('M3 6h7l2 3h9v10H3z'), 'New folder'], () => go('/folder-new/' + id))), importLink(id)]),
-    h('div', { className: 'in' }, part('Folders'), part('Sets'),
-      items.length > 0 && group('Cards', items.length, list(items, layouts, null, (i, k) => h('a', { href: '#/item/' + i.id }, h('span', { className: 'words' }, h('strong', { className: 'clip' }, summary(i)), h('span', { className: k ? 'dim clip' : 'warn' }, k ? answer(i) || count(k, 'card') : 'To finish')), line('M9 5l7 7-7 7')))),
-      !items.length && !kids.length && h('p', { className: 'dim' }, kind === 'set' ? 'No cards in this set yet.' : `Nothing in this ${NAMES[kind][0]} yet. Make a set for your cards, or a folder to sort your sets.`)))];
+      h('div', {}, h('h1', {}, deck.name), h('p', { className: 'dim' }, up && up.name + ' · ', sum.note(id))),
+      h('button', { type: 'button', className: 'round', 'aria-label': 'Edit ' + name, onclick: () => go('/deck-edit/' + id) }, line('M4 20l1-5L16 4l4 4L9 19z'))),
+    total > 0 && h('div', { className: 'do' }, due > 0 ? button('Review', () => go('/study/' + id), true) : h('p', { className: 'dim' }, 'Nothing to review right now.'), h('div', { className: 'quiet' }, due > 0 && await wayChoice(), heldShort(t))),
+    (kind === 'set' || items.length > 0) && examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0), items.length > 0 || kids.length > 0),
+    part('Folders', kids.filter(d => kinds.get(d.id) !== 'set')), part('Sets', kids.filter(d => kinds.get(d.id) === 'set')),
+    !items.length && !kids.length && h('p', { className: 'dim' }, kind === 'set' ? 'No cards in this set yet.' : `Nothing in this ${name} yet. Make a set for your cards, or a folder to sort your sets.`),
+    kind === 'set' ? group('Cards', [h('button', { type: 'button', className: 'plus', onclick: () => go('/add/' + id) }, line(PLUS), 'Add cards'), ...(items.length ? cardList() : [])])
+      : [plusRow(!kids.length && !items.length, [['New set', '/deck-new/' + id, 'M5 7h14v12H5zM8 4h8'], ['New folder', '/folder-new/' + id, 'M3 6h7l2 3h9v10H3z'], ['Import cards', '/import/' + id, 'M12 4v11M7 10l5 5 5-5M5 20h14']]), items.length > 0 && group('Cards', cardList())])];
+}
+const PLUS = 'M12 5v14M5 12h14';
+// The "New" row under the folders and sets. open: shown open from the start, when there is nothing else here.
+function plusRow(open, list) {
+  const rows = h('ul', { className: 'joined choices', hidden: !open }, list.map(([label, to, d]) => h('li', {}, h('a', { href: '#' + to }, line(d), h('strong', {}, label)))));
+  const row = h('button', { type: 'button', className: 'plus', hidden: open, 'aria-expanded': 'false', onclick: () => {
+    rows.hidden = !rows.hidden; row.setAttribute('aria-expanded', String(!rows.hidden)); if (!rows.hidden) { rows.scrollIntoView({ block: 'nearest' }); rows.querySelector('a').focus({ preventScroll: true }); }
+  } }, line(PLUS), 'New');
+  return h('div', { className: 'adding' }, row, rows);
 }
 
 // ---- Move to ----

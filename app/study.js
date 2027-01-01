@@ -34,6 +34,12 @@ export function held({ capped, related, own }) {
   return why.length ? h('p', { className: 'dim' }, why.join('. ') + '.') : null;
 }
 
+// The same in a few words, for the screen of an area, folder or set.
+export function heldShort({ capped, related }) {
+  const why = [capped && `Daily limit: ${count(capped, 'card')} ${capped === 1 ? 'waits' : 'wait'}.`, related && `${count(related, 'related card')} ${related === 1 ? 'waits' : 'wait'} too.`].filter(Boolean);
+  return why.length ? h('p', { className: 'dim' }, why.join(' ')) : null;
+}
+
 export const longDay = day => new Date(day + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
 // Exams close together: what their decks come to, with a warning when that is far above the owner's own limits.
 export function examsTogether(exams, names) {
@@ -46,6 +52,13 @@ export function examsTogether(exams, names) {
 export async function wayPicker() {
   const way = await S.local.get('way') || 'flip', hint = h('p', { className: 'dim', hidden: way !== 'type' }, 'Long answers still come as flashcards.');
   return h('div', { className: 'way' }, pills('How to answer', [['flip', 'Flashcards'], ['type', 'Type the answer']], way, v => { hint.hidden = v !== 'type'; return S.local.set('way', v); }), hint);
+}
+// The same choice as one quiet line, which opens the phone's own list.
+export async function wayChoice() {
+  const way = h('select', { 'aria-label': 'How to answer', onchange: () => { show(); return S.local.set('way', way.value); } }, h('option', { value: 'flip' }, 'Flashcards'), h('option', { value: 'type' }, 'Type the answer'));
+  // The list lies unseen over its own words, because a list is as wide as its longest choice.
+  const words = h('span', { 'aria-hidden': 'true' }), show = () => { words.textContent = way.selectedOptions[0].textContent; };
+  way.value = await S.local.get('way') || 'flip'; show(); return h('div', { className: 'wayline' }, words, way);
 }
 // What an exam date does to this deck today. cards: how many it holds. tell: false if the screen says by itself that it is empty.
 export function examNote(deck, exam, cards, tell = true) {

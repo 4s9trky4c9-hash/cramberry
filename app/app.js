@@ -36,7 +36,7 @@ async function render() {
 }
 // After a background sync: show what arrived, unless that would disturb something.
 function synced(out) {
-  const name = address().split('/')[0], busy = leave.dirty?.() || document.querySelector('main details[open]') || $('toast').querySelector('button') || document.querySelector('input[type=range]:active');
+  const name = address().split('/')[0], busy = leave.dirty?.() || document.querySelector('main details[open], .plus[aria-expanded=true]') || $('toast').querySelector('button') || document.querySelector('input[type=range]:active');
   if (name === 'settings') refreshSync().catch(e => console.error(e));
   else if (out?.received && !busy && ['', 'mix', 'library', 'deck', 'move', 'finish', 'trash', 'progress', 'area', 'card', 'play'].includes(name)) draw();
 }
