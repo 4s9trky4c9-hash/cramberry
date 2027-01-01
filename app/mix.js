@@ -89,7 +89,7 @@ export async function todayScreen() {
     show();
     const grouped = new Set(together(t.exams).flatMap(g => g.decks)), exam = d => t.exams.get(d.id);
     return [h('div', { className: 'mix' }, head,
-      h('div', { className: 'pour' }, late, jar, sum, start, way, why,
+      h('div', { className: 'pour' }, late, jar, sum, start, way, why, h('a', { className: 'toplay', href: '#/play' }, 'Play a game', h('span', { 'aria-hidden': 'true' }, '›')),
         examsTogether(t.exams, new Map(decks.map(d => [d.id, d.path]))),
         decks.filter(d => !grouped.has(d.id) && exam(d)?.left > exam(d)?.room && exam(d).perDay > exam(d).limit).map(d => h('p', { className: 'dim' }, `${d.path}: up to ${count(exam(d).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`)),
         decks.filter(d => t.out.has(d.id) && d.examDate > t.day).map(d => h('p', { className: 'warn' }, `${d.path} is left out, and its exam is on ${longDay(d.examDate)}.`))),

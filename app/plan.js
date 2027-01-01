@@ -167,7 +167,7 @@ export function together(exams) {
 
 // About how long it takes, from the owner's own recent reviews once there are some.
 export function minutes(progress, cards) {
-  const times = [...progress.values()].flat().filter(r => r[6] > 0).sort((a, b) => b[0] - a[0]).slice(0, 200).map(r => Math.min(r[6], 60000));
+  const times = [...progress.values()].flat().filter(r => r[6] > 0 && r[5] !== 'match').sort((a, b) => b[0] - a[0]).slice(0, 200).map(r => Math.min(r[6], 60000));
   const each = times.length >= 20 ? times.reduce((a, b) => a + b, 0) / times.length : 12000;
   return Math.max(1, Math.round(cards * each / 60000));
 }

@@ -26,7 +26,8 @@ async function load() {
     const area = topOf(up, item.deck);
     for (const card of cardsOf(item, layoutOf(item, layouts))) {
       total.set(area, (total.get(area) || 0) + 1);
-      const log = progress.get(card.id); if (log?.length) cards.push({ id: card.id, card, item, name: nameOf(item, card, layouts), deck: item.deck, area, log, memory: N.memoryOf(log) });
+      const log = progress.get(card.id)?.filter(r => r[5] !== 'match'); if (log?.length) // a game is time spent, not an answer
+        cards.push({ id: card.id, card, item, name: nameOf(item, card, layouts), deck: item.deck, area, log, memory: N.memoryOf(log) });
     }
   }
   const areas = tops.map(d => { const mine = cards.filter(c => c.area === d.id); return { id: d.id, name: d.name, look: look.get(d.id), cards: mine, total: total.get(d.id) || 0, lasts: N.lasting(mine.map(c => c.memory), day) }; });
@@ -35,7 +36,7 @@ async function load() {
   return { day, days, from: days ? addDays(day, 1 - days) : '', start: days ? addDays(day, 1 - days) : first, decks, byId, areas, cards, all, layouts, setName };
 }
 // What is asked, in a few words. For a blank: the words around it.
-function nameOf(item, card, layouts) {
+export function nameOf(item, card, layouts) {
   if (!card.blank) { const f = card.front.map(id => item.fields[id]?.text?.trim()).find(Boolean); return f || summary(item); }
   const parts = item.fields.passage.parts, at = parts.findIndex(p => p.blank === card.blank), words = list => list.map(p => p.text).join('').trim().split(/\s+/), before = words(parts.slice(0, at)), after = words(parts.slice(at + 1));
   return [before.length > 5 && '…', ...before.slice(-5), '____', ...after.slice(0, 4), after.length > 4 && '…'].filter(Boolean).join(' ');

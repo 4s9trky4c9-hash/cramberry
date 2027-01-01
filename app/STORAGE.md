@@ -48,6 +48,10 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Memory is the schedule's own number: the days until a card's chance of being remembered drops to 90%. An area shows its middle card, among those already studied.
   - Each area has its own small chart, all on one scale, because some area colours look alike to colour-blind people.
   - New study modes need a name in `WAYS` in `stats.js`; until then they show as "Other".
+- **Games** (`play.js`): test: `node tests/play.js`. Berry match uses cards with up to 60 letters on each side, one card of an entry at most, and never two tiles that say the same.
+  - Each pair found is stored with the mode `match` and grade 3, for the time spent. That time counts towards the daily goal and the days studied.
+  - A `match` review never moves the schedule, and is left out of everything about right, missed and how long a card takes: a wrong turn in this game is often only bad luck.
+  - The area last played with stays on the device (`play`).
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
 - **The editor saves only what was changed on the form**, so it does not undo an edit that arrived from another device meanwhile.
