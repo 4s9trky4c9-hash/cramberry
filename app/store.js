@@ -30,6 +30,8 @@ async function openDb() {
   const db = await req(r);
   db.onversionchange = () => { db.close(); dbp = null; }; // let a newer version of the app upgrade
   db.onclose = () => { dbp = null; };
+  // Let go when the page is left. Otherwise WebKit can keep the storage locked, and the app stays blank when it is opened again in the same window.
+  addEventListener('pagehide', () => { db.close(); dbp = null; }, { once: true });
   await run(db, ['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
     if (!await req(kv.get('device'))) kv.put(crypto.randomUUID(), 'device');
     if (await req(kv.get('state')) === STATE) return;
