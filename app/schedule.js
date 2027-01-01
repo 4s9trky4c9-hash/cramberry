@@ -43,14 +43,15 @@ const COUNTS = new Set(['flashcards', 'type']);
 // Returns null for a card that has not been studied yet.
 // each: called after every review that counts, with the study day and how long the memory then lasts.
 export function stateOf(log = [], each) {
-  let m = null, day = null, due = null, first = null;
+  let m = null, day = null, due = null, first = null, less = [];
   for (const [, , , on, g, mode] of log) {
     if (!COUNTS.has(mode)) continue;
-    const days = day ? Math.max(0, daysBetween(day, on)) : 0, wait = intervals(m, days)[g];
-    m = remember(m, days, g); day = !day || on > day ? on : day; first ||= on; due = addDays(day, wait); each?.(day, m.s);
+    const days = day ? Math.max(0, daysBetween(day, on)) : 0, all = intervals(m, days), wait = all[g];
+    m = remember(m, days, g); day = !day || on > day ? on : day; first ||= on; due = addDays(day, wait); each?.(day, m.s); less = [HARD, GOOD].filter(x => x < g).map(x => all[x]);
   }
-  return m && { ...m, day, due, first };
+  return m && { ...m, day, due, first, less: less.map(n => addDays(day, n)) };
 }
+const lower = (on, g) => [HARD, GOOD].filter(x => x < g).map(x => on[x]);
 export const waits = (state, today) => intervals(state, state ? Math.max(0, daysBetween(state.day, today)) : 0);
 
 // ---- Before an exam ----
@@ -61,17 +62,18 @@ const pickOf = text => { let n = 2166136261; for (const c of text) n = Math.imul
 // exam, or once it has passed, the card's own schedule counts again. One such last look is enough: a card already
 // reviewed in that week is done until after the exam, unless that was the day it was learned. Asking for another
 // review after every review would bring nearly all cards back on the last day.
-export function dueWith(exam, id, { day, due, first }, today = day) {
+// less: when lower grades would have brought it back. A better grade never brings a card back sooner than those.
+export function dueWith(exam, id, { day, due, first, less = [] }, today = day) {
   if (!exam || exam <= today || due < exam) return due;
   const left = daysBetween(day, exam) - 1; if (left < 1 || (left < 7 && first < day)) return due;
   // At least half the remaining time passes first, so a card does not come back day after day.
   let at = addDays(day, Math.max(Math.ceil(left / 2), left - 6)); if (at < today) at = today;
   while (daysBetween(at, exam) > 1 && pickOf(id + at) % daysBetween(at, exam)) at = addDays(at, 1);
-  return at;
+  return less.reduce((a, d) => d < exam && d > a ? d : a, at);
 }
 // The wait each grade would give, with the exam taken into account.
 export function waitsWith(exam, id, state, today) {
-  const w = waits(state, today);
-  for (const g of [HARD, GOOD, EASY]) w[g] = daysBetween(today, dueWith(exam, id, { first: state?.first || today, day: today, due: addDays(today, w[g]) }));
+  const w = waits(state, today), on = { 2: addDays(today, w[2]), 3: addDays(today, w[3]), 4: addDays(today, w[4]) };
+  for (const g of [HARD, GOOD, EASY]) w[g] = daysBetween(today, dueWith(exam, id, { first: state?.first || today, day: today, due: on[g], less: lower(on, g) }));
   return w;
 }

@@ -57,6 +57,8 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Pictures of cards still being added are kept on the device only (`addingPics`).
   - Replacing or removing a picture never erases the old one, because older versions of the card still name it.
 - **Import cards** (`import.js`): `#/import`, or `#/import/<deck>` to make the new deck inside another. `importLink(deck)` is the way in, and can go on any screen. Pasted text is one card on each line, split at the first tab, comma or chosen mark.
+- **Review counter:** counts turns, so a missed card adds one. How far a review is stays on the device (`reviewing`) until it is done or the study day ends, so a reload goes on counting.
+- **Before an exam** a better grade never brings a card back sooner than a worse one would have (`less` in `schedule.js`). Test for this and other faults found in use: `node tests/round2.js`.
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
 - **The editor saves only what was changed on the form**, so it does not undo an edit that arrived from another device meanwhile.

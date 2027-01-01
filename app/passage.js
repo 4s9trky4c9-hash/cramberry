@@ -27,7 +27,7 @@ export function passageEditor(draft, onchange, first) {
     // Exactly the passage's own text, so a selection's position here is its position there.
     marks.replaceChildren(...kids, span(draft, at));
     marks.hidden = hint.hidden = !all.length;
-    hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap the words to hide. Tap again to undo.' : 'Click words, or select a phrase, to hide them. Click again to undo.';
+    hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap the words to hide. Tap again to undo.' : 'Tap words, or select a phrase, to hide them. Tap again to undo.';
     here(current);
   }
   const toggle = i => { current = i; set(B.tap(draft, B.words(draft.text)[i])); };

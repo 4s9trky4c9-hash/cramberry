@@ -6,7 +6,7 @@ import { ups, within, topOf } from './tree.js';
 import { plan, minutes, rulesFor, together, REVIEW_DAYS } from './plan.js';
 import { check, answerTo } from './typing.js';
 import { auto } from './sync.js';
-import { GRADES, waitsWith, addDays, stateOf } from './schedule.js';
+import { GRADES, waitsWith, dueWith, addDays, stateOf } from './schedule.js';
 import { picture } from './pictures.js';
 import { $, h, act, toast, button, count, pills, go } from './ui.js';
 import { allDecks, layoutOf } from './decks.js';
@@ -20,7 +20,13 @@ export async function today(only = null) {
   const day = studyDay(), rules = new Map(decks.map(d => [d.id, rulesFor(d)])), paused = new Map(cards.filter(c => c.paused).map(c => [c.id, c.paused]));
   const up = ups(decks), areaOf = id => topOf(up, id), out = new Set(only ? [] : decks.filter(d => d.mixOut).map(d => d.id)), cardsOut = cards.filter(c => c.mixOut).map(c => c.id);
   if (!only) for (const id of cardsOut) paused.set(id, 'always');
-  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && within(up, only), out, areaOf, want: new Map(only ? [] : Object.entries(own)) }), rules, day, items, layouts, progress, out, cardsOut, areaOf, own: !only && Object.keys(own).length > 0 };
+  // Areas with reviews due in a set or card the owner left out.
+  const waiting = new Set(), single = new Set(cardsOut), owners = new Set(cardsOut.map(id => id.split('/')[0])), pauses = new Map(cards.map(c => [c.id, c.paused]));
+  if (out.size || single.size) for (const i of items) if (out.has(i.deck) || owners.has(i.id)) for (const c of cardsOf(i, layoutOf(i, layouts))) {
+    const p = pauses.get(c.id), state = stateOf(progress.get(c.id)); if (p === 'always' || p > day || !state || !(out.has(i.deck) || single.has(c.id))) continue;
+    if (dueWith(rules.get(i.deck)?.exam, c.id, state, day) <= day) waiting.add(areaOf(i.deck));
+  }
+  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && within(up, only), out, areaOf, want: new Map(only ? [] : Object.entries(own)) }), waiting, rules, day, items, layouts, progress, out, cardsOut, areaOf, own: !only && Object.keys(own).length > 0 };
 }
 // Says why cards are being held back, so nothing seems to be missing.
 export function held({ capped, related, own }) {
@@ -41,14 +47,14 @@ export async function wayPicker() {
   const way = await S.local.get('way') || 'flip', hint = h('p', { className: 'dim', hidden: way !== 'type' }, 'Long answers still come as flashcards.');
   return h('div', { className: 'way' }, pills('How to answer', [['flip', 'Flashcards'], ['type', 'Type the answer']], way, v => { hint.hidden = v !== 'type'; return S.local.set('way', v); }), hint);
 }
-// What an exam date does to this deck today. cards: how many it holds.
-export function examNote(deck, exam, cards) {
+// What an exam date does to this deck today. cards: how many it holds. tell: false if the screen says by itself that it is empty.
+export function examNote(deck, exam, cards, tell = true) {
   if (!deck.examDate) return null;
   const on = longDay(deck.examDate);
   if (!exam) return h('p', { className: 'dim' }, deck.examDate < studyDay() ? `The exam was on ${on}. New cards follow the deck's own limit again.` : deck.examDate === studyDay() ? 'The exam is today.' : `Exam on ${on}. New cards are switched off, because this deck's limit is 0.`);
   const { days, left, perDay, limit, late, room } = exam;
   return h('div', { className: 'exam' }, h('p', {}, `Exam on ${on}, ${days === 1 ? 'tomorrow' : `in ${count(days, 'day')}`}.`),
-    h('p', { className: 'dim' }, !cards ? 'No cards in it to study yet.' : !left ? 'Every card has been started.' : left <= room ? `${count(left, 'card')} not started yet. Today has room for ${left === 1 ? 'it' : 'all of them'}.` : `${count(left, 'card')} not started yet. Up to ${count(perDay, 'new card')} a day` + (perDay > limit ? `, raised from your limit of ${limit} so all can be started in time.` : ', your usual limit.')),
+    (cards > 0 || tell) && h('p', { className: 'dim' }, !cards ? 'No cards in it to study yet.' : !left ? 'Every card has been started.' : left <= room ? `${count(left, 'card')} not started yet. Today has room for ${left === 1 ? 'it' : 'all of them'}.` : `${count(left, 'card')} not started yet. Up to ${count(perDay, 'new card')} a day` + (perDay > limit ? `, raised from your limit of ${limit} so all can be started in time.` : ', your usual limit.')),
     left > 0 && days < REVIEW_DAYS && h('p', { className: 'dim' }, 'The exam is less than a week away, so there is no free week for review before it.'),
     late > 0 && h('p', { className: 'warn' }, `${count(late, 'card')} cannot be started in time, because related cards are kept on different days.`));
 }
@@ -82,14 +88,16 @@ async function chosen(ids) {
 }
 export async function practiceScreen(text = '') {
   const [cards, from = 'progress'] = text.split('@'), [t, decks, way] = await Promise.all([chosen(cards.split('+')), allDecks(), S.local.get('way')]);
-  const s = session = { ...t, way, kit: null, names: new Map(decks.map(d => [d.id, d.path])), done: 0, open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids: 'practice', extra: true, from: '/' + from };
+  const s = session = { ...t, way, kit: null, names: new Map(decks.map(d => [d.id, d.path])), done: 0, turns: 0, open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids: 'practice', extra: true, from: '/' + from };
   draw(s); return [s.box];
 }
 export async function studyScreen(ids) {
   const only = ids ? ids.split('+') : null, [t, decks, way] = await Promise.all([today(only), allDecks(), S.local.get('way')]);
-  const s = session = { ...t, way, kit: null, names: new Map(decks.map(d => [d.id, d.path])), done: 0, open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids };
+  const s = session = { ...t, way, kit: null, names: new Map(decks.map(d => [d.id, d.path])), ...await resume(t, ids), open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids };
   draw(s); return [s.box];
 }
+// How far this review is, so that a reload goes on counting. Kept on this device, and only until the review is done.
+const resume = async (s, key) => { const was = await S.local.get('reviewing'); return was?.day === s.day && was.ids === (key || '') ? { done: was.done, turns: was.turns } : { done: 0, turns: 0 }; };
 const active = () => session && $('main').contains(session.box) ? session : null;
 
 function draw(s) {
@@ -97,13 +105,14 @@ function draw(s) {
   const from = s.from || (s.ids && !s.ids.includes('+') ? '/deck/' + s.ids : '/'); // a deck's own review ends where it began
   const close = h('a', { className: 'close', href: '#' + from, 'aria-label': 'End review' }, '✕');
   if (!c) {
-    if (s.done) auto();
+    if (s.done) auto(); if (!s.extra) S.local.del('reviewing').catch(e => console.error(e));
     s.kit = null; s.box.classList.remove('typing');
     s.box.replaceChildren(close, h('div', { className: 'one' }, h('h1', {}, s.extra ? 'Practice done' : s.done ? 'Done for today' : 'Nothing to review'),
       h('p', {}, s.extra ? `You practiced ${count(s.done, 'card')}. When they come back has not changed.` : s.done ? `You reviewed ${count(s.done, 'card')}.` : 'Nothing is due here today.'), !s.extra && held(s), h('div', { className: 'row' }, button(s.extra ? 'Back' : from === '/' ? 'Back to Today' : 'Back to the deck', () => go(from), true))));
     return;
   }
-  const total = s.done + s.queue.length, answer = s.way === 'type' ? answerTo(c, s.layouts) : null;
+  // A missed card comes back, so it counts once more: "1 of 3" becomes "2 of 4".
+  const total = s.turns + s.queue.length, answer = s.way === 'type' ? answerTo(c, s.layouts) : null;
   if (answer) return drawTyped(s, c, answer, close, total);
   s.kit = null; s.box.classList.remove('typing');
   const [front, back] = faces(c, s.layouts, s.open), w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day);
@@ -113,7 +122,7 @@ function draw(s) {
       : s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, w[2] === w[4] ? `The last three all come back ${backIn(s, c, w[2]) === 'after exam' ? 'after the exam' : 'in ' + wait(w[2])}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, backIn(s, c, w[g]))))))
       : h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Think of the answer first.'), button('Show answer', () => flip(s), true)));
 }
-const barOf = (s, c, close, total) => [close, h('div', {}, h('progress', { max: total, value: s.done, 'aria-label': 'Progress' }), h('p', { className: 'dim' }, `${s.done + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`)), !s.ids && menu(s, c)];
+const barOf = (s, c, close, total) => [close, h('div', {}, h('progress', { max: total, value: s.turns, 'aria-label': 'Progress' }), h('p', { className: 'dim' }, `${s.turns + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`)), !s.ids && menu(s, c)];
 // In the daily mix, a card can be left out of it until the owner puts it back. Its own deck's review still has it.
 const menu = (s, c) => h('details', { className: 'menu' }, h('summary', { 'aria-label': 'More for this card' }, '⋯'), button('Leave out of the mix', async () => {
   if (s.busy) return; s.busy = true;
@@ -177,12 +186,13 @@ async function grade(s, g) {
     s.queue.shift();
     // A missed card comes back about ten cards later, or at the end. The new state is read back from storage.
     if (g === 1) s.queue.splice(10, 0, { ...c, state: await S.stateOf(c.id) }); else s.done++;
+    s.turns++; if (!s.extra) await S.local.set('reviewing', { day: s.day, ids: s.ids || '', done: s.done, turns: s.turns }).catch(e => console.error(e));
     s.open = false;
     if (studyDay() !== s.day) await fresh(s); else draw(s);
   } finally { s.busy = false; }
 }
 // It is past 4 a.m.: a new study day, with its own cards.
-async function fresh(s) { if (s.extra) { s.day = studyDay(); return draw(s); } Object.assign(s, await today(s.ids ? s.ids.split('+') : null), { open: false, done: 0 }); draw(s); }
+async function fresh(s) { if (s.extra) { s.day = studyDay(); return draw(s); } Object.assign(s, await today(s.ids ? s.ids.split('+') : null), { open: false, done: 0, turns: 0 }); draw(s); }
 document.addEventListener('visibilitychange', () => { const s = active(); if (s && !document.hidden && !s.open && !s.busy && studyDay() !== s.day) fresh(s); });
 
 addEventListener('keydown', e => {

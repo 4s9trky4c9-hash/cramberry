@@ -53,6 +53,13 @@ export async function addCards(deck) {
     const from = source.read(), all = tagList(tags), made = some.map(c => ({ ...c.now(), deck: place.value, ...(all.length && { tags: all }), ...(from && { source: from }), ...(c.example.read() && { example: c.example.read() }), ...(c.notes.read() && { notes: c.notes.read() }) }));
     const bare = made.find(m => !Object.keys(m.fields).length || (m.fields.passage && !m.fields.passage.parts.length));
     if (bare) { focus(some[made.indexOf(bare)]); throw new Error('One card has only an example or a note. Write its front too.'); }
+    // Two of the same in one list are most likely a slip. Which blanks are which does not matter here, only where they are.
+    const first = new Map(), twice = [], key = m => JSON.stringify(Object.entries(m.fields).map(([k, f]) => [k, f.parts ? f.parts.map(p => [p.text, !!p.blank]) : f.text.replace(/\s+/g, ' ').normalize('NFC'), f.image]));
+    for (const [i, m] of made.entries()) {
+      const k = key(m); if (first.has(k)) twice.push([first.get(k), i]); else first.set(k, i);
+    }
+    const nth = i => list.indexOf(some[i]) + 1;
+    if (twice.length && !confirm(`${twice.slice(0, 3).map(([a, b]) => `Cards ${nth(a)} and ${nth(b)} are the same.`).join(' ')}${twice.length > 3 ? ` So are ${twice.length - 3} more.` : ''} Save them all anyway?`)) return void focus(some[twice[0][1]]);
     const { sets, files } = await settle(made, type === 'cloze' ? [] : picsNow()); await S.save(sets.map(set => ({ type: 'item', ref: newId(), set })), files); leave.dirty = leave.drop = null; await forget(); await S.local.set('type', type);
     const n = made.reduce((n, m) => n + cardCount(m), 0), later = made.filter(m => !cardCount(m)).length;
     go('/deck/' + place.value); toast([n && `Saved: ${count(n, 'card')}.`, later && (n ? `${later} more under "To finish".` : `Saved under "To finish".`)].filter(Boolean).join(' '));

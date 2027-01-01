@@ -70,9 +70,9 @@ export async function todayScreen() {
     const extra = t.queue.length - areas.reduce((n, a) => n + a.n, 0); // cards whose deck has not arrived from sync yet
     const show = () => {
       const n = areas.reduce((k, a) => k + a.n, extra), wait = areas.reduce((k, a) => k + Math.max(0, a.reviews - a.n), 0), own = areas.some(a => a.n !== a.auto), mins = minutes(t.progress, n);
-      areas.forEach((a, i) => { layers[i].style.flexGrow = a.n; layers[i].hidden = !a.n; layers[i].textContent = a.n / n > .07 ? `${a.name} ${a.n}` : ''; totals[i].textContent = a.n || a.most ? count(a.n, 'card') : a.sets.every(s => s.out) ? '' : a.done ? 'done' : 'nothing due'; });
+      areas.forEach((a, i) => { layers[i].style.flexGrow = a.n; layers[i].hidden = !a.n; layers[i].replaceChildren(a.n / n > .07 ? h('span', {}, `${a.name} ${a.n}`) : ''); totals[i].textContent = a.n || a.most ? count(a.n, 'card') : a.sets.every(s => s.out) ? '' : t.waiting.has(a.id) ? 'none in the mix' : a.done ? 'done' : 'nothing due'; });
       jar.setAttribute('aria-label', n ? 'Today\u2019s mix: ' + areas.filter(a => a.n).map(a => `${a.name} ${a.n}`).join(', ') : 'An empty jar');
-      sum.textContent = n ? `${count(n, 'card')}, about ${count(mins, 'minute')}` : areas.every(a => a.sets.every(s => s.out)) ? 'Every set is left out.' : t.progress.size ? 'Nothing left to review today.' : 'No cards for today.';
+      sum.textContent = n ? `${count(n, 'card')}, about ${count(mins, 'minute')}` : areas.every(a => a.sets.every(s => s.out)) ? 'Every set is left out.' : t.waiting.size ? 'Nothing left in the mix today. Cards you left out of it are due.' : t.progress.size ? 'Nothing left to review today.' : 'No cards for today.';
       start.hidden = way.hidden = !n; reset.hidden = !own;
       note.replaceChildren([own ? 'Your own balance, for today.' : 'This is the app\u2019s balance.', wait > 0 && `${count(wait, 'due card')} will wait.`, outNote(areas)].filter(Boolean).join(' '));
     };

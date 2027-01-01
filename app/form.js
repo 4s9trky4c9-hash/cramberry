@@ -5,6 +5,7 @@ import { passageEditor, question } from './passage.js';
 import { pictureBox } from './pictures.js';
 import { looks, sticker, drawing } from './look.js';
 import { ups, topOf } from './tree.js';
+import { choice } from './decks.js';
 import { h, button, count, field, grow } from './ui.js';
 
 export const KINDS = [['book', 'Book'], ['lesson', 'Lesson'], ['song', 'Song'], ['case', 'Case'], ['other', 'Other']];
@@ -21,7 +22,8 @@ export function sourceFields(source) {
   return { box: h('div', { className: 'source' }, field('Source', kind), field('Title', title), field('Page or place', place)),
     read: () => title.value.trim() || place.value.trim() ? { ...source, kind: kind.value, title: title.value.trim(), place: place.value.trim() } : null };
 }
-export const tagList = box => [...new Set(box.value.split(',').map(t => t.trim()).filter(Boolean))];
+// "food, FOOD" is one tag, as it was written first.
+export const tagList = box => [...box.value.split(',').map(t => t.trim()).filter(Boolean).reduce((all, t) => { const k = t.normalize('NFC').toLowerCase(); return all.has(k) ? all : all.set(k, t); }, new Map()).values()];
 export const tagBox = tags => h('input', { value: (tags || []).join(', '), placeholder: 'Separate with commas' });
 
 // The top of the screen stays in view: close, the title, and Save.
@@ -29,7 +31,7 @@ export const bar = (title, to, save, ...more) => h('div', { className: 'bar' }, 
 
 export function deckBox(decks, id) {
   const look = looks(decks.filter(d => !d.up)), up = ups(decks), dot = h('span', { className: 'dot' });
-  const draw = () => dot.replaceChildren(sticker(look.get(topOf(up, place.value)))), place = h('select', { onchange: draw }, decks.map(d => h('option', { value: d.id }, d.path)));
+  const draw = () => dot.replaceChildren(sticker(look.get(topOf(up, place.value)))), place = h('select', { onchange: draw }, decks.map(choice));
   place.value = id; if (!place.value) place.value = decks[0].id;
   draw(); return { place, box: h('div', { className: 'deckbox' }, dot, field('Deck', place)) };
 }

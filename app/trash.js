@@ -4,7 +4,7 @@ import { studyDay } from './format.js';
 import { ups, gone as goneDecks } from './tree.js';
 import { picture } from './pictures.js';
 import { h, toast, button, count, field } from './ui.js';
-import { allDecks, summary, layoutOf, back } from './decks.js';
+import { allDecks, choice, holds, summary, layoutOf, back } from './decks.js';
 
 // The study day it was deleted on, as on the Today screen.
 const when = t => new Date(studyDay(new Date(t)) + 'T12:00').toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
@@ -21,10 +21,12 @@ export async function trashScreen(render) {
   const [all, layouts, decks, every] = await Promise.all([S.trash(), S.layouts(), allDecks(), S.everyDeck()]);
   const names = new Map(decks.map(d => [d.id, d.path])), list = all.filter(t => ['deck', 'item', S.REVERSE].includes(t.type));
   const off = goneDecks(every), up = ups(every), gone = new Map(every.filter(d => off.has(d.id)).map(d => [d.id, d.name]));
+  // A deck inside it that was deleted before has its own place in this list.
+  const apart = id => { const n = list.filter(t => t.type === 'deck' && up.get(t.record.id) === id).length; return n ? `. ${count(n, 'deck')} from it ${n === 1 ? 'was' : 'were'} deleted separately` : ''; };
   const entry = t => {
     const r = t.record, isDeck = t.type === 'deck', reverse = t.type === S.REVERSE, home = names.get(r.deck);
     // An item whose deck is gone too needs another deck, or its own deck restored first.
-    const place = !isDeck && !home && decks.length ? h('select', {}, h('option', { value: '' }, 'Choose a deck'), decks.map(d => h('option', { value: d.id }, d.path))) : null;
+    const place = !isDeck && !home && decks.length ? h('select', {}, h('option', { value: '' }, 'Choose a deck'), decks.map(choice)) : null;
     const alone = isDeck && off.has(up.get(r.id)); // the deck it was in is deleted as well
     const restore = button('Restore', async () => {
       if (place && !place.value) throw new Error('Choose a deck for it, or restore its old deck first');
@@ -32,7 +34,7 @@ export async function trashScreen(render) {
       toast(alone ? `Restored "${r.name}" to the top of the library, because the deck it was in is still deleted.` : reverse ? 'Restored the reverse card.' : isDeck ? `Restored "${r.name}".` : `Restored to "${home || names.get(place.value)}".`);
     });
     return h('li', { className: 'card' }, h('div', { className: 'head' }, h('div', {}, h('p', { className: 'clip' }, isDeck ? r.name : summary(r)),
-      h('p', { className: 'dim' }, (isDeck ? `Deck with ${t.decks ? count(t.decks, 'deck') + ' and ' : ''}${count(t.items, 'entry', 'entries')}${alone ? ` · was in ${gone.get(up.get(r.id))}, also deleted` : ''}` : reverse ? `Reverse card only · ${home}` : home || (gone.has(r.deck) ? `${gone.get(r.deck)}, also deleted` : 'Its deck is not here')) + ` · deleted ${when(t.deletedAt)}`)), restore),
+      h('p', { className: 'dim' }, (isDeck ? `Deck with ${holds(t.decks, t.inside, layouts) || 'nothing in it'}${apart(r.id)}${alone ? ` · was in ${gone.get(up.get(r.id))}, also deleted` : ''}` : reverse ? `Reverse card only · ${home}` : home || (gone.has(r.deck) ? `${gone.get(r.deck)}, also deleted` : 'Its deck is not here')) + ` · deleted ${when(t.deletedAt)}`)), restore),
       place && field('Its deck was deleted too. Restore it to', place), !isDeck && !reverse && contents(r, layouts));
   };
   const box = h('ul', { className: 'items' }), more = button('Show more', () => add()); let at = 0;

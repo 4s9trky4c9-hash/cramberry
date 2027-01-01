@@ -10,6 +10,8 @@ import { importLink } from './import.js';
 import { memoryOf, lasting, stageOf } from './stats.js';
 import { h, toast, button, section, count, field, go, leave } from './ui.js';
 
+// A deck's own name comes first in a list to choose from, because a phone cuts off the end.
+export const choice = d => h('option', { value: d.id }, d.up ? `${d.name || ''} (in ${d.path.slice(0, -(d.name || '').length - 3)})` : d.name);
 export const allDecks = async () => inOrder(await S.all('deck'));
 // pairs: [deck id, number]. Adds them up for each deck, with everything inside it.
 export function totals(decks, pairs) {
@@ -22,6 +24,11 @@ export const summary = item => {
   return (first.parts ? first.parts.map(p => p.text).join('') : first.text || '').trim() || (first.image ? '(picture)' : '(no text)');
 };
 export const layoutOf = (item, layouts) => BUILT_IN[item.layout] || layouts.get(item.layout);
+// What a deleted deck took with it: "1 deck, 6 cards and 1 to finish", or '' for nothing.
+export function holds(decks, items, layouts) {
+  const cards = items.reduce((n, i) => n + cardsOf(i, layoutOf(i, layouts)).length, 0), open = unfinishedCount(items, layouts), all = [decks && count(decks, 'deck'), cards && count(cards, 'card'), open && `${open} to finish`].filter(Boolean);
+  return all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all.at(-1) : all.join('');
+}
 export const back = (to, label) => h('a', { className: 'back', href: '#' + to }, '‹ ' + label);
 
 export const deckTile = (d, note) => h('a', { className: 'tile', href: '#/deck/' + d.id }, h('span', {}, d.name), h('span', { className: 'dim' }, note)); // one deck in a list
@@ -84,7 +91,7 @@ export async function deckScreen(id) {
       h('div', {}, h('h1', {}, deck.name), h('p', { className: 'dim' }, up && up.path + ' · ', count(total, 'card'), inner > 0 && ` in ${count(inner, 'deck')}`)),
       h('button', { type: 'button', className: 'round', 'aria-label': 'Edit deck', onclick: () => go('/deck-edit/' + id) }, line('M4 20l1-5L16 4l4 4L9 19z'))),
     h('div', { className: 'do' }, due > 0 && [button(`Review ${count(due, 'card')}`, () => go('/study/' + id), true), await wayPicker()], !due && total > 0 && h('p', { className: 'dim' }, 'Nothing to review right now.'),
-      held(t), examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0)),
+      held(t), examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0), items.length > 0 || kids.length > 0),
       h('div', { className: 'two' }, button([line('M12 5v14M5 12h14'), 'Add cards'], () => go('/add/' + id), !due && !total), button([line('M3 6h7l2 3h9v10H3z'), 'New deck'], () => go('/deck-new/' + id)))),
     h('div', { className: 'in' }, kids.length > 0 && part('Decks inside', kids.length, h('ul', { className: 'joined' }, kids.map(d => h('li', {}, h('a', { href: '#/deck/' + d.id }, berry(d), h('strong', {}, d.name), h('span', { className: 'dim' }, count(n.get(d.id) || 0, 'card')), line('M9 5l7 7-7 7')))))),
       items.length > 0 && part('Cards', items.length, list(items, layouts, null, (i, k) => h('a', { href: '#/item/' + i.id }, h('span', { className: 'words' }, h('strong', { className: 'clip' }, summary(i)), h('span', { className: k ? 'dim clip' : 'warn' }, k ? answer(i) || count(k, 'card') : 'To finish')), line('M9 5l7 7-7 7')))),
@@ -111,7 +118,7 @@ export async function deckForm(id, parent) {
   const decks = await allDecks(), outer = decks.find(d => d.id === parent), deck = id ? decks.find(d => d.id === id) : { up: outer?.id, newPerDay: outer?.newPerDay };
   if (!deck) return deckScreen(id);
   // A deck cannot go inside itself or a deck it holds.
-  const mine = id ? within(ups(decks), [id]) : new Set(), place = h('select', {}, h('option', { value: '' }, 'Top of the library'), decks.filter(d => !mine.has(d.id)).map(d => h('option', { value: d.id }, d.path))); place.value = deck.up || '';
+  const mine = id ? within(ups(decks), [id]) : new Set(), place = h('select', {}, h('option', { value: '' }, 'Top of the library'), decks.filter(d => !mine.has(d.id)).map(choice)); place.value = deck.up || '';
   const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200, list: null, placeholder: 'For example Languages' });
   subject.setAttribute('list', 'subjects');
   const apart = h('input', { type: 'checkbox', checked: deck.oneBlankADay !== false });
@@ -149,7 +156,7 @@ export async function deckForm(id, parent) {
   const ok = button('Save deck', save, true);
   return [h('div', { className: 'one' }, back(id || outer ? '/deck/' + (id || outer.id) : '/library', id ? deck.name : outer?.name || 'Library'), h('h1', {}, id ? 'Edit deck' : 'New deck'), section('', form,
     h('div', { className: 'row' }, ok, id && button('Delete deck', async () => {
-      const n = (await S.all('item')).filter(i => mine.has(i.deck)).length, has = [mine.size > 1 && count(mine.size - 1, 'deck'), n && count(n, 'entry', 'entries')].filter(Boolean).join(' and ');
+      const [every, layouts] = await Promise.all([S.all('item'), S.layouts()]), has = holds(mine.size - 1, every.filter(i => mine.has(i.deck)), layouts);
       await S.remove('deck', id); leave.dirty = null; go(deck.up ? '/deck/' + deck.up : '/library');
       toast(has ? `Deck deleted, with ${has}.` : 'Deck deleted.', async () => { await S.restore('deck', id); go('/deck/' + id); });
     }))))];

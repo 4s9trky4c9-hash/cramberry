@@ -176,7 +176,7 @@ export const remove = (type, ref) => save([{ type, ref, set: { deleted: true } }
 export const REVERSE = 'reverse';
 // What was deleted, newest first: [{ type, record, deletedAt, items, decks }]. "record" holds the latest
 // content, including edits another device made without knowing about the deletion.
-// "items" and "decks" are how many went with a deleted deck; they are not listed one by one.
+// "items" and "decks" are how many (and "inside", the items themselves) went with a deleted deck; they are not listed one by one.
 export const trash = () => tx(['records'], 'readonly', async s => {
   const rows = await req(s.getAll()), out = [], decks = rows.filter(r => r.type === 'deck').map(flat), up = ups(decks), own = new Set(decks.filter(d => d.deleted).map(d => d.id));
   const studied = new Set(rows.filter(r => r.type === 'progress').map(r => r.id)), off = gone(decks);
@@ -184,8 +184,8 @@ export const trash = () => tx(['records'], 'readonly', async s => {
     if (r.type === 'item' && !r.values.deleted && !off.has(r.values.deck) && r.values.layout === 'basic' && (r.values.reverseOff || studied.has(r.id + '/backward'))) out.push({ type: REVERSE, record: flat(r), deletedAt: r.stamps.layout.at, items: 0, decks: 0 });
     if (!r.values.deleted) continue;
     const inside = r.type === 'deck' ? within(up, [r.id], own) : new Set();
-    const items = inside.size && rows.filter(i => i.type === 'item' && inside.has(i.values.deck) && !i.values.deleted).length;
-    out.push({ type: r.type, record: flat(r), deletedAt: r.stamps.deleted.at, items, decks: Math.max(0, inside.size - 1) });
+    const items = inside.size ? rows.filter(i => i.type === 'item' && inside.has(i.values.deck) && !i.values.deleted).map(flat) : [];
+    out.push({ type: r.type, record: flat(r), deletedAt: r.stamps.deleted.at, items: items.length, inside: items, decks: Math.max(0, inside.size - 1) });
   }
   return out.sort((a, b) => b.deletedAt - a.deletedAt);
 });

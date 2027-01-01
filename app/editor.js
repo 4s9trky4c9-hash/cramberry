@@ -69,6 +69,8 @@ export async function editor(id) {
     // Its reverse card goes to the Trash, and stays there until it is restored or both ways are chosen again.
     const drops = item.layout === 'both' && type === 'basic' && cardsOf(item).some(c => c.part === 'backward');
     if (drops && !confirm('Change to one way? The reverse card, which asks the back first, goes to the Trash. Its reviews are kept, and you can restore it there.')) return;
+    // Without an answer or a blank there is nothing left to ask.
+    if (!cards() && (await Promise.all(cardsOf(item, custom || undefined).map(c => S.stateOf(c.id)))).some(Boolean) && !confirm(type === 'cloze' ? 'Save without a blank? You have studied this card. It leaves your reviews and waits under "To finish". A blank you mark later starts as a new card.' : 'Save with an empty side? You have studied this card. It leaves your reviews and waits under "To finish" until both sides are filled in. Its past reviews are kept.')) return;
     if (drops) set.reverseOff = true; else if (item.reverseOff && type !== 'basic') set.reverseOff = false;
     if (Object.keys(set).length) { const { sets, files } = await settle([set], type === 'cloze' ? [] : Object.values(state.pics)); await S.save([{ type: 'item', ref: id, set: sets[0] }], files); }
     leave.dirty = null; const n = cards();
