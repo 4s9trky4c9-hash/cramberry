@@ -6,17 +6,17 @@ const START = 10;     // how far before it is clear which way the finger is goin
 const FLICK = 0.5;    // pixels per millisecond
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// words: what left and right mean, or null while the card can only spring back.
+// words: what left and right mean, or nothing while the card can only spring back.
 // answer(right, gone) saves it, and says whether it did. gone: settles when the card has left the screen.
 export function swipeable(card, words, answer) {
-  const tags = words && words.map((w, i) => h('span', { className: 'tag ' + (i ? 'yes' : 'no'), 'aria-hidden': 'true' }, w)); if (tags) card.append(...tags);
+  const tags = (words || []).map((w, i) => h('span', { className: 'tag ' + (i ? 'yes' : 'no'), 'aria-hidden': 'true' }, w)); card.append(...tags);
   let d = null, sent = false, moved = -1e9;
   const place = (x, slow) => {
     card.style.transition = slow && !calm() ? 'transform .18s ease-out' : 'none';
     card.style.transform = x ? `translateX(${x}px)` + (calm() ? '' : ` rotate(${Math.max(-8, Math.min(8, x / 40))}deg)`) : '';
   };
-  const show = x => tags?.forEach((t, i) => { t.style.opacity = (i ? x : -x) > 0 ? Math.min(1, Math.abs(x) / d.far) : 0; });
-  const back = () => { place(0, true); tags?.forEach(t => { t.style.opacity = 0; }); };
+  const show = x => tags.forEach((t, i) => { t.style.opacity = (i ? x : -x) > 0 ? Math.min(1, Math.abs(x) / d.far) : 0; });
+  const back = () => { place(0, true); tags.forEach(t => { t.style.opacity = 0; }); };
   const stop = () => { if (!d) return; const was = d; d = null; removeEventListener('pointerdown', other, true); if (was.on) back(); };
   const other = e => { if (d && e.pointerId !== d.id) stop(); }; // a second finger, anywhere
   card.addEventListener('pointerdown', e => {
@@ -30,7 +30,7 @@ export function swipeable(card, words, answer) {
     if (!d.on) {
       if (Math.max(Math.abs(x), Math.abs(y)) < START) return;
       if (Math.abs(x) <= Math.abs(y)) return stop();
-      d.on = true; const top = card.getBoundingClientRect().top; for (const t of tags || []) t.style.top = Math.max(0, 80 - top) + 16 + 'px'; // in sight on a long card too
+      d.on = true; const top = card.getBoundingClientRect().top; for (const t of tags) t.style.top = Math.max(0, 80 - top) + 16 + 'px'; // in sight on a long card too
     }
     moved = performance.now(); d.path = [...d.path.filter(p => moved - p[1] < 100), [x, moved]];
     place(words ? x : x / 4); show(x);

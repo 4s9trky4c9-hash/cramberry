@@ -30,7 +30,7 @@ suite(__filename, async ({ browser, url, step }) => {
     return Object.assign(p, { d, load, until, put, swipe, see: t => until(t => document.body.innerText.includes(t), t), has: t => p.evaluate(t => document.body.innerText.includes(t), t),
       open: async s => { await p.evaluate(s => { location.hash = '#/' + s; }, s); await until(s => document.querySelector('main').dataset.screen === s, s); },
       tap: t => p.evaluate(t => { const b = [...document.querySelectorAll('button, a')].find(b => b.offsetParent && (b.textContent.trim() === t || b.getAttribute('aria-label') === t)); if (!b) throw new Error('No button ' + t); b.click(); }, t),
-      again: async () => { await d.restart(); await start(); }, // the app closed and opened again
+      again: async () => { assert.deepEqual(await p.evaluate(() => bad), []); await d.restart(); await start(); }, // the app closed and opened again
       show: async () => { await until(() => document.querySelector('.foot .main')); await wait(230); await p.evaluate(() => document.querySelector('.foot .main').click()); await until(() => document.querySelector('.sides')); await wait(230); },
       shift: () => p.evaluate(() => { const t = document.querySelector('.flash').style.transform; return t ? parseFloat(t.slice(11)) : 0; }),
       reviews: () => p.evaluate(async () => (await S.allChanges()).filter(e => e.type === 'review').map(e => [e.card.split('/')[0], e.grade, e.mode])),
