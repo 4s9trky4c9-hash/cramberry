@@ -22,10 +22,11 @@ async function chromium() {
 }
 
 async function webkit() {
-  const py = '/usr/bin/python3.12', display = 90 + process.pid % 400;
+  const py = '/usr/bin/python3.12';
   const version = execFileSync(py, ['-c', "import gi; gi.require_version('WebKit2','4.1'); from gi.repository import WebKit2 as W; print(W.get_major_version(), W.get_minor_version(), W.get_micro_version(), sep='.')"], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
-  const x = spawn('Xvfb', [':' + display, '-screen', '0', '1280x900x24', '-nolisten', 'tcp'], { stdio: 'ignore' });
-  for (let i = 0; i < 50 && !fs.existsSync(`/tmp/.X11-unix/X${display}`); i++) await new Promise(r => setTimeout(r, 100));
+  // The virtual screen picks a free number itself and says which, so suites running side by side never share one.
+  const x = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x900x24', '-nolisten', 'tcp'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
+  const display = await new Promise((ok, no) => { let n = ''; x.stdio[3].on('data', d => { n += d; if (n.includes('\n')) ok(n.trim()); }); x.on('error', no); x.on('exit', () => no(new Error('The virtual screen did not start'))); });
   // A real mouse and keyboard, through the virtual screen. Use with one device open at a time.
   const xdo = async (...args) => { execFileSync('xdotool', args.map(String), { env: { ...process.env, DISPLAY: ':' + display } }); await wait(60); };
   const hands = {

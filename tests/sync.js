@@ -148,7 +148,7 @@ suite(__filename, async ({ browser, url, extra, step }) => {
   for (let i = 0; i < 40; i++) { await edit(A, 'n' + i, { deck: 'd1', layout: 'basic', fields: { front: { text: 'q' + i }, back: { text: 'a' + i } } }); await A.sync(); }
   const join = p => p.evaluate(async ([pw, p]) => { await Y.signIn('me@example.com', pw); await Y.connect(await Y.check(), p); }, [sb.password, pass]);
   const C = await device(); await join(C);
-  sb.limitAfter = 20; await assert.rejects(C.sync(), /slow down/); const part = (await state(C)).log.length; sb.limitAfter = Infinity;
+  sb.limitAfter = 20; await assert.rejects(C.sync(), /slow down/); await wait(500); const part = (await state(C)).log.length; sb.limitAfter = Infinity; // files already on their way still finish
   assert(part > 0); const got = await C.sync(); assert.equal(got.received, (await state(C)).log.length - part); assert.deepEqual(await state(C), await state(A));
   step('a new device stopped halfway by the server continues where it stopped');
 
