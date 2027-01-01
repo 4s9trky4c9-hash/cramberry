@@ -3,6 +3,7 @@ import * as S from './store.js';
 import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
 import { fromParts, toParts } from './blanks.js';
 import { allDecks } from './decks.js';
+import { settle } from './pictures.js';
 import { h, toast, button, section, count, field, pills, go, leave } from './ui.js';
 import { sourceFields, sourceText, tagBox, tagList, bar, deckBox, kindBox, sheet, extras, note, makes, withIcon, BIN } from './form.js';
 
@@ -41,7 +42,7 @@ export async function editor(id) {
   // A quick add waiting for its answer: the cursor goes straight to the first empty box.
   const finishing = isUnfinished(item, custom || undefined);
   let type = item.layout;
-  const state = { text: Object.fromEntries(parts.map(f => [f.id, item.fields?.[f.id]?.text || ''])), draft: fromParts(item.fields?.passage?.parts) };
+  const state = { text: Object.fromEntries(parts.map(f => [f.id, item.fields?.[f.id]?.text || ''])), pics: Object.fromEntries(parts.map(f => [f.id, item.fields?.[f.id]?.image ? { id: item.fields[f.id].image } : null])), draft: fromParts(item.fields?.passage?.parts) };
   const { place, box: deckPart } = deckBox(decks, item.deck), tags = tagBox(item.tags), source = sourceFields(item.source), example = note(item.example, 'Example sentence'), notes = note(item.notes, 'Notes');
 
   // What is on the form now. Only what differs from the start is saved, so an edit that
@@ -49,14 +50,16 @@ export async function editor(id) {
   const read = () => {
     const fields = { ...item.fields };
     if (type === 'cloze') fields.passage = { ...fields.passage, parts: toParts(state.draft) };
-    else for (const [k, v] of Object.entries(state.text)) if (v.trim() || fields[k]) fields[k] = { ...fields[k], text: v.trim() };
+    else for (const [k, v] of Object.entries(state.text)) if (v.trim() || fields[k] || state.pics[k]) {
+      const { image, ...rest } = fields[k] || {}; fields[k] = { ...rest, text: v.trim(), ...(state.pics[k] && { image: state.pics[k].id }) };
+    }
     return { deck: place.value, layout: type, fields, tags: tagList(tags), source: source.read(), example: example.read(), notes: notes.read() };
   };
   const start = read(); leave.dirty = () => !same(read(), start);
   const cards = () => cardsOf({ id, ...read() }, custom || undefined).length;
 
   const total = h('p', { className: 'dim makes', 'aria-live': 'polite' }), changed = () => { total.textContent = makes(type, cards(), custom); };
-  const card = sheet(state, { custom, fields: item.fields, first: finishing ? parts.find(f => !state.text[f.id].trim())?.id || 'front' : null, onchange: changed });
+  const card = sheet(state, { custom, fields: item.fields, first: finishing ? parts.find(f => !state.text[f.id].trim() && !state.pics[f.id])?.id || 'front' : null, onchange: changed });
   card.show(type); changed();
 
   const save = button('Save', async () => {
@@ -67,7 +70,7 @@ export async function editor(id) {
     const drops = item.layout === 'both' && type === 'basic' && cardsOf(item).some(c => c.part === 'backward');
     if (drops && !confirm('Change to one way? The reverse card, which asks the back first, goes to the Trash. Its reviews are kept, and you can restore it there.')) return;
     if (drops) set.reverseOff = true; else if (item.reverseOff && type !== 'basic') set.reverseOff = false;
-    if (Object.keys(set).length) await S.save([{ type: 'item', ref: id, set }]);
+    if (Object.keys(set).length) { const { sets, files } = await settle([set], type === 'cloze' ? [] : Object.values(state.pics)); await S.save([{ type: 'item', ref: id, set: sets[0] }], files); }
     leave.dirty = null; const n = cards();
     go('/deck/' + now.deck); toast(n ? `Saved: ${count(n, 'card')}.` : 'Saved under "To finish".');
   }, true);

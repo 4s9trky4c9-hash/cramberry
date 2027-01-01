@@ -11,10 +11,11 @@ import { trashScreen } from './trash.js';
 import { start as startSync, auto } from './sync.js';
 import { quickAdd, editor } from './editor.js';
 import { addCards } from './add.js';
+import { importScreen } from './import.js';
 
 const SCREENS = {
   '': todayScreen, mix: mixScreen, study: studyScreen, practice: practiceScreen, progress: progressScreen, area: areaScreen, card: cardScreen, play: playScreen, match: matchScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
-  quick: quickAdd, add: addCards, item: editor, settings: () => settingsScreen(render)
+  quick: quickAdd, add: addCards, import: importScreen, item: editor, settings: () => settingsScreen(render)
 };
 const FULL = ['study', 'practice', 'match']; // these fill the screen
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', d); s.append(p); return s; };

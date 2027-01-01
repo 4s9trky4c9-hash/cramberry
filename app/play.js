@@ -6,6 +6,7 @@ import { cardsOf } from './cards.js';
 import { ups, topOf } from './tree.js';
 import { allDecks, layoutOf, back } from './decks.js';
 import { nameOf } from './progress.js';
+import { picture } from './pictures.js';
 import { looks, sticker, drawing } from './look.js';
 import { h, act, button, pills, go } from './ui.js';
 
@@ -13,14 +14,14 @@ const LONGEST = 60, FEWEST = 3; // letters on one side; pairs in one game
 const shuffle = list => { const l = [...list]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 const same = text => text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 
-// Every card with a short question and a short answer, both in words: [{ id, item, area, sides, known }].
+// Every card with a short question and a short answer. A side with only a picture counts as short: [{ id, item, area, sides, pics, known }].
 async function load() {
   const [decks, items, layouts, progress, cards] = await Promise.all([allDecks(), S.all('item'), S.layouts(), S.progress(), S.all('card')]), day = studyDay();
   const up = ups(decks), known = new Set(decks.map(d => d.id)), tops = decks.filter(d => !d.up), look = looks(tops), off = new Set(cards.filter(c => c.paused === 'always' || c.paused > day).map(c => c.id)), out = [];
   for (const item of items) for (const card of known.has(item.deck) ? cardsOf(item, layoutOf(item, layouts)) : []) {
-    const side = ids => ids.length === 1 ? (item.fields[ids[0]]?.text || '').trim() : '';
+    const pic = ids => ids?.length === 1 && !item.fields[ids[0]].text?.trim() && item.fields[ids[0]].image || null, side = ids => ids.length !== 1 ? '' : pic(ids) ? 'picture ' + pic(ids) : (item.fields[ids[0]].text || '').trim();
     const sides = card.blank ? [nameOf(item, card, layouts), item.fields.passage.parts.filter(p => p.blank === card.blank).map(p => p.text).join(' … ').trim()] : [side(card.front), side(card.back)];
-    if (!off.has(card.id) && sides.every(s => s && s.length <= LONGEST)) out.push({ id: card.id, item: item.id, area: topOf(up, item.deck), sides, known: progress.has(card.id) });
+    if (!off.has(card.id) && sides.every(s => s && s.length <= LONGEST)) out.push({ id: card.id, item: item.id, area: topOf(up, item.deck), sides, pics: [pic(card.front), pic(card.back)], known: progress.has(card.id) });
   }
   return { cards: out, look, areas: tops.map(d => ({ id: d.id, name: d.name })).filter(a => out.some(c => c.area === a.id)) };
 }
@@ -62,15 +63,15 @@ export async function matchScreen(area = '') {
   const start = () => {
     const pairs = deal(d.cards.filter(c => !area || c.area === area)), close = h('a', { className: 'close', href: '#/play', 'aria-label': 'End game' }, '✕');
     if (!pairs.length) return box.replaceChildren(h('div', { className: 'top' }, close, h('h1', {}, 'Berry match')), h('p', {}, `There are not enough cards for a game here. It needs at least ${FEWEST}.`));
-    const tiles = shuffle(pairs.flatMap((c, i) => c.sides.map(text => ({ pair: i, text, look: d.look.get(c.area) })))), got = new Set(); let open = [], since = performance.now();
+    const tiles = shuffle(pairs.flatMap((c, i) => c.sides.map((text, k) => ({ pair: i, text: c.pics[k] ? 'Picture' : text, pic: c.pics[k], look: d.look.get(c.area) })))), got = new Set(); let open = [], since = performance.now();
     const found = h('strong', {}), say = h('p', { role: 'status' }), after = h('div', { className: 'row after', hidden: true }, button('Play again', start, true), button('Done', () => go('/play')));
     const draw = () => {
       after.hidden = got.size < pairs.length; // first, because it takes room from the tiles
       tiles.forEach((t, i) => {
         const done = got.has(t.pair), up = done || open.includes(i);
         t.el.className = 'berrytile' + (up ? ` up ${t.look.colour}` : '') + (done ? ' done' : ''); t.el.setAttribute('aria-label', up ? t.text + (done ? ', matched' : '') : `Card ${i + 1}, face down`);
-        t.el.replaceChildren(up ? h('span', {}, t.text) : h('img', { src: 'icons/berry.svg', alt: '', className: 'berry' }));
-        if (up) fit(t.el); else t.el.style.fontSize = '';
+        t.el.replaceChildren(up && t.pic ? t.shown ||= picture(t.pic, '') : up ? h('span', {}, t.text) : h('img', { src: 'icons/berry.svg', alt: '', className: 'berry' }));
+        if (up && !t.pic) fit(t.el); else t.el.style.fontSize = '';
       });
       found.textContent = `${got.size} of ${pairs.length}`; found.setAttribute('aria-label', `${got.size} of ${pairs.length} pairs found`);
       say.textContent = got.size === pairs.length ? 'All matched!' : open.length === 2 ? 'Not a pair. Tap any card to go on.' : open.length ? 'Now find its partner.' : got.size ? 'A pair! Turn over two more.' : 'Turn over two that belong together.';

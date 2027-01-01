@@ -7,6 +7,7 @@ import { plan, minutes, rulesFor, together, REVIEW_DAYS } from './plan.js';
 import { check, answerTo } from './typing.js';
 import { auto } from './sync.js';
 import { GRADES, waitsWith, addDays, stateOf } from './schedule.js';
+import { picture } from './pictures.js';
 import { $, h, act, toast, button, count, pills, go } from './ui.js';
 import { allDecks, layoutOf } from './decks.js';
 
@@ -56,15 +57,17 @@ export function examNote(deck, exam, cards) {
 const wait = n => n === 0 ? 'today' : n < 30 ? count(n, 'day') : n < 365 ? count(Math.round(n / 30.4), 'month') : count(+(n / 365).toFixed(1), 'year');
 // How long until a card comes back, or that it is done until the exam is over.
 const backIn = (s, c, n) => { const exam = s.rules.get(c.item.deck)?.exam; return exam > s.day && addDays(s.day, n) >= exam ? 'after exam' : wait(n); };
-const words = f => f?.text || [f?.image && '(picture)', f?.sound && '(sound)'].filter(Boolean).join(' ');
+const words = f => f?.text || (f?.sound ? '(sound)' : '');
 
 // The question, and the answer that is shown under it. A passage fills in its own blank instead.
 function faces({ item, card }, layouts, open) {
   if (card.blank) return [h('p', { className: 'face' }, item.fields.passage.parts.map(p => p.blank !== card.blank ? p.text : open ? h('mark', {}, p.text) : h('span', { className: 'gap', role: 'img', 'aria-label': 'blank' }))), null];
   const layout = BUILT_IN[item.layout] || layouts.get(item.layout), name = id => layout.fields.find(f => f.id === id)?.name;
-  const side = (ids, cls) => h('div', { className: cls }, ids.map(id => [ids.length > 1 && h('p', { className: 'dim' }, name(id)), h('p', { className: 'face' + (words(item.fields[id]).length < 60 ? ' short' : '') }, words(item.fields[id]))]));
+  const side = (ids, cls) => h('div', { className: cls }, ids.map(id => [ids.length > 1 && h('p', { className: 'dim' }, name(id)), item.fields[id]?.image && picture(item.fields[id].image), words(item.fields[id]) && h('p', { className: 'face' + (words(item.fields[id]).length < 60 ? ' short' : '') }, words(item.fields[id]))]));
   return [side(card.front, 'front'), open ? side(card.back, 'reply') : null];
 }
+// A typed answer is shown in words below, so here only what those leave out.
+const backPictures = ({ item, card }) => (card.back || []).map(id => item.fields[id]?.image).filter(Boolean).map(id => picture(id));
 const extras = ({ item }) => {
   const from = [item.source?.title, item.source?.place && (item.source.kind === 'book' && /^\d/.test(item.source.place) ? 'p. ' : '') + item.source.place].filter(Boolean).join(' · ');
   return item.example || item.notes || from ? h('div', { className: 'extra' }, item.example && h('p', {}, item.example), item.notes && h('p', {}, item.notes), from && h('p', { className: 'dim' }, from)) : null;
@@ -132,7 +135,7 @@ function kitFor(s) {
 function drawTyped(s, c, answer, close, total) {
   const k = s.kit || kitFor(s), r = s.check;
   k.top.replaceChildren(...barOf(s, c, close, total).filter(Boolean));
-  k.flash.replaceChildren(...[faces(c, s.layouts, s.open)[0], s.open && extras(c)].filter(Boolean));
+  k.flash.replaceChildren(...[faces(c, s.layouts, s.open)[0], ...(s.open ? backPictures(c) : []), s.open && extras(c)].filter(Boolean));
   k.label.textContent = c.card.blank ? 'What is missing?' : 'Your answer'; k.input.readOnly = s.open;
   if (!s.open) {
     s.answer = answer; k.input.value = ''; k.result.replaceChildren();

@@ -2,6 +2,7 @@
 import * as B from './blanks.js';
 import { BUILT_IN, cardsOf } from './cards.js';
 import { passageEditor, question } from './passage.js';
+import { pictureBox } from './pictures.js';
 import { looks, sticker, drawing } from './look.js';
 import { ups, topOf } from './tree.js';
 import { h, button, count, field, grow } from './ui.js';
@@ -40,7 +41,7 @@ export function kindBox(type, onpick) {
   return box;
 }
 
-// The card you write on. "state" is { text: { field: words }, draft }, and is kept up to date.
+// The card you write on. "state" is { text: { field: words }, pics: { field: picture }, draft }, and is kept up to date.
 // first: the field to put the cursor in, or null. Call show(type) to draw it.
 export function sheet(state, { custom, fields, first, onchange, next }) {
   const box = h('div', { className: 'sheet' }), under = h('div', { className: 'under' });
@@ -61,10 +62,11 @@ export function sheet(state, { custom, fields, first, onchange, next }) {
     if (to === 'cloze') box.replaceChildren(passage());
     else box.replaceChildren(...(custom || BUILT_IN.basic).fields.flatMap((f, n, all) => {
       const area = h('textarea', { value: state.text[f.id] || '', rows: 1, maxLength: 50000, className: 'big', 'data-first': first === f.id ? '' : null, oninput: e => { state.text[f.id] = e.target.value; onchange(); } });
-      if (next && n === all.length - 1) area.onkeydown = e => { if (e.key === 'Tab' && !e.shiftKey && next()) e.preventDefault(); };
+      // In a list of cards, Tab goes from text to text. Shift and Tab still reaches the picture buttons.
+      if (next) area.onkeydown = e => { if (e.key !== 'Tab' || e.shiftKey) return; const after = [...box.querySelectorAll('textarea')][n + 1]; if (after ? (after.focus(), true) : next()) e.preventDefault(); };
       const has = fields?.[f.id];
       return [n ? h('div', { className: 'swap', 'aria-hidden': 'true' }, !custom && h('span', {}, icon(to === 'both' ? 'M8 19V5M4 9l4-4 4 4M16 5v14M12 15l4 4 4-4' : 'M12 4v16M5 13l7 7 7-7'))) : '',
-        h('label', { className: 'part' }, f.name, (has?.image || has?.sound) && h('span', { className: 'dim' }, has.image ? ' (has a picture)' : ' (has a sound)'), grow(area))].filter(Boolean);
+        h('div', { className: 'part' }, h('label', { className: 'write' }, f.name, has?.sound && h('span', { className: 'dim' }, ' (has a sound)'), grow(area)), pictureBox(() => state.pics[f.id], p => { state.pics[f.id] = p; onchange(); }, f.name))].filter(Boolean);
     }));
     extra();
   };

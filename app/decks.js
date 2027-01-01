@@ -6,6 +6,7 @@ import { PRESETS, USUAL_LIMIT, REVIEW_DAYS } from './plan.js';
 import { studyDay } from './format.js';
 import { inOrder, ups, within } from './tree.js';
 import { svg } from './look.js';
+import { importLink } from './import.js';
 import { memoryOf, lasting, stageOf } from './stats.js';
 import { h, toast, button, section, count, field, go, leave } from './ui.js';
 
@@ -18,7 +19,7 @@ export function totals(decks, pairs) {
 }
 export const summary = item => {
   const f = item.fields || {}, first = f.front || f.passage || Object.values(f)[0] || {};
-  return (first.parts ? first.parts.map(p => p.text).join('') : first.text || '').trim() || '(no text)';
+  return (first.parts ? first.parts.map(p => p.text).join('') : first.text || '').trim() || (first.image ? '(picture)' : '(no text)');
 };
 export const layoutOf = (item, layouts) => BUILT_IN[item.layout] || layouts.get(item.layout);
 export const back = (to, label) => h('a', { className: 'back', href: '#' + to }, '‹ ' + label);
@@ -46,12 +47,13 @@ export async function library() {
     !decks.length && section('', h('p', {}, 'No decks yet. Make one for each thing you study, for example "Spanish". A deck can hold cards and more decks.')),
     finishTile(unfinishedCount(items, layouts)),
     subjects.map(s => [subjects.length > 1 || s ? h('h2', { className: 'dim' }, s || 'No subject') : null, tops.filter(d => (d.subject || '') === s).map(branch)]),
+    importLink(),
     trash.length > 0 && h('a', { className: 'tile dashed', href: '#/trash' }, `Trash: ${count(trash.length, 'item')}`, h('span', { 'aria-hidden': 'true' }, '›')))];
 }
 
 const line = d => svg('svg', { viewBox: '0 0 24 24', class: 'line', 'aria-hidden': 'true' }, svg('path', { d }));
 // What a card answers, for the second line of a list. A passage has none: its answers are in the first line.
-const answer = ({ fields = {} }) => fields.passage ? '' : (fields.back?.text || '').trim();
+const answer = ({ fields = {} }) => fields.passage ? '' : (fields.back?.text || '').trim() || (fields.back?.image ? '(picture)' : '');
 
 // Long lists are drawn a page at a time.
 function list(items, layouts, decks, row) {

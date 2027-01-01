@@ -10,6 +10,7 @@ import { practice } from './study.js';
 import { allDecks, layoutOf, summary, back } from './decks.js';
 import { goalOf } from './mix.js';
 import { looks, sticker, drawing, svg } from './look.js';
+import { picture } from './pictures.js';
 import { h, button, count, pills, go } from './ui.js';
 import * as N from './stats.js';
 
@@ -41,6 +42,8 @@ export function nameOf(item, card, layouts) {
   const parts = item.fields.passage.parts, at = parts.findIndex(p => p.blank === card.blank), words = list => list.map(p => p.text).join('').trim().split(/\s+/), before = words(parts.slice(0, at)), after = words(parts.slice(at + 1));
   return [before.length > 5 && '…', ...before.slice(-5), '____', ...after.slice(0, 4), after.length > 4 && '…'].filter(Boolean).join(' ');
 }
+// One side of a card up close, with its picture.
+const side = ({ item, card }, which, text) => { const pics = (card[which] || []).map(id => item.fields[id]?.image).filter(Boolean); return h('div', { className: 'side1' }, pics.map(id => picture(id)), !(pics.length && /^\(picture/.test(text)) && h('p', {}, text)); };
 const answerOf = ({ item, card }) => card.blank ? item.fields.passage.parts.filter(p => p.blank === card.blank).map(p => p.text).join(' … ') : card.back.map(id => item.fields[id]?.text?.trim()).filter(Boolean).join('\n') || '(picture or sound)';
 
 // ---- Small pieces ----
@@ -146,7 +149,7 @@ export async function cardScreen(id) {
   const d = await load(), c = d.cards.find(x => x.id === id); if (!c) return wrap('near', back('/progress', 'Your bush'), h('p', {}, 'That card is not here. It may have been deleted, or not studied yet.'));
   const area = d.areas.find(a => a.id === c.area), state = stateOf(c.log), due = state && dueWith(rulesFor(d.byId.get(c.deck)).exam, c.id, state, d.day), wait = due && daysBetween(d.day, due), all = N.results(c.log), missed = all.filter(Boolean).length, mixed = N.mixUps(c.log).slice(0, 4), list = N.answers(c.log), rows = h('ol', { className: 'plain log' }); let at = 0;
   const more = button('Show more', () => add()), add = () => { rows.append(...list.slice(at, at += 12).map(r => h('li', {}, mark(r.missed), h('span', {}, h('strong', {}, r.missed ? 'Missed' : 'Right'), ` in ${r.way}`, r.said && h('span', { className: 'small' }, `You wrote \u201c${r.said}\u201d`)), h('span', { className: 'small' }, r.day === d.day ? 'Today' : short(r.day))))); more.hidden = at >= list.length; }; add();
-  return wrap('near', back('/area/' + area.id, area.name), h('div', { className: 'pair' }, h('div', {}, h('div', { className: 'face2' }, h('p', {}, c.name), h('p', {}, answerOf(c))),
+  return wrap('near', back('/area/' + area.id, area.name), h('div', { className: 'pair' }, h('div', {}, h('div', { className: 'face2' }, side(c, 'front', c.name), side(c, 'back', answerOf(c))),
     facts([wait != null && [wait > 0 ? N.time(wait) : 'Today', wait > 0 ? 'until it comes back' : 'it comes back'], [`${missed} of ${all.length}`, 'missed'], state && [N.time(state.s), 'memory lasts']]),
     h('div', { className: 'two' }, button('Edit card', () => go('/item/' + c.item.id)), button('Practice it', () => practice([id], 'card/' + encodeURIComponent(id)), true))),
   h('div', {}, mixed.length > 0 && part('What you mix it up with', null, h('ul', { className: 'plain words' }, mixed.map(([t, n]) => h('li', {}, h('strong', {}, t), `, ${n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'}`)))), N.onlyBySight(c.log) && h('p', {}, 'You know it when you see it, and miss it when you have to write it.'), part('Every answer', null, rows, more))));

@@ -4,19 +4,26 @@ import { BUILT_IN, newId } from './cards.js';
 import { fromParts, toParts } from './blanks.js';
 import { allDecks } from './decks.js';
 import { noDecks } from './editor.js';
+import { settle } from './pictures.js';
 import { h, toast, button, count, field, go, leave } from './ui.js';
 import { sourceFields, sourceText, tagBox, tagList, bar, deckBox, kindBox, sheet, extras, note, makes, cardCount, withIcon, PLUS, BIN } from './form.js';
 
 export async function addCards(deck) {
-  const [decks, type0, kept] = await Promise.all([allDecks(), S.local.get('type'), S.local.get('adding')]);
+  const [decks, type0, kept, keptPics] = await Promise.all([allDecks(), S.local.get('type'), S.local.get('adding'), S.local.get('addingPics')]), held = new Map((keptPics || []).map(p => [p.id, p]));
   if (!decks.length) return noDecks('Add cards');
   let type = BUILT_IN[kept?.type || type0] ? kept?.type || type0 : 'basic', timer, list = [];
   const { place, box: deckPart } = deckBox(decks, kept?.deck || deck), tags = tagBox(kept?.tags), source = sourceFields(kept?.source);
   const holder = h('div', { className: 'list' }), total = h('p', { className: 'dim makes', 'aria-live': 'polite' });
 
   // Cards being written are kept on this device, so closing the app in the middle of a long list loses nothing.
-  const write = () => { const some = list.filter(c => !c.empty()); return some.length ? S.local.set('adding', { deck: place.value, type, tags: tagList(tags), source: source.read(), cards: some.map(c => ({ text: c.state.text, parts: toParts(c.state.draft), example: c.example.read(), notes: c.notes.read() })) }) : S.local.del('adding'); };
-  const forget = () => { clearTimeout(timer); return S.local.del('adding'); };
+  // Their pictures are kept apart, and written only when one changes, because they are big.
+  const picsNow = () => list.flatMap(c => Object.values(c.state.pics)).filter(Boolean); let wrote = [...held.keys()].join();
+  const write = async () => {
+    const some = list.filter(c => !c.empty()), pics = some.length ? picsNow() : [], names = pics.map(p => p.id).join();
+    if (names !== wrote) { await (names ? S.local.set('addingPics', pics) : S.local.del('addingPics')); wrote = names; }
+    return some.length ? S.local.set('adding', { deck: place.value, type, tags: tagList(tags), source: source.read(), cards: some.map(c => ({ text: c.state.text, pics: Object.fromEntries(Object.entries(c.state.pics).filter(([, p]) => p).map(([k, p]) => [k, p.id])), parts: toParts(c.state.draft), example: c.example.read(), notes: c.notes.read() })) }) : S.local.del('adding');
+  };
+  const forget = () => { clearTimeout(timer); wrote = ''; return Promise.all([S.local.del('adding'), S.local.del('addingPics')]); };
   const changed = () => {
     if (!list.length || !list.at(-1).empty()) add();
     const n = list.reduce((n, c) => n + cardCount(c.now()), 0), some = list.filter(c => !c.empty()).length;
@@ -27,9 +34,9 @@ export async function addCards(deck) {
   const focus = c => { const a = c?.el.querySelector('textarea'); a?.focus(); return !!a; };
 
   function add(from, at = list.length) {
-    const c = { state: { text: { front: '', back: '', ...from?.text }, draft: fromParts(from?.parts) }, example: note(from?.example, 'Example sentence'), notes: note(from?.notes, 'Notes'), n: h('span', { className: 'n' }) };
-    c.empty = () => !(type === 'cloze' ? c.state.draft.text.trim() : c.state.text.front.trim() || c.state.text.back.trim()) && !c.example.read() && !c.notes.read();
-    c.now = () => ({ layout: type, fields: type === 'cloze' ? { passage: { parts: toParts(c.state.draft) } } : Object.fromEntries(['front', 'back'].filter(k => c.state.text[k].trim()).map(k => [k, { text: c.state.text[k].trim() }])) });
+    const c = { state: { text: { front: '', back: '', ...from?.text }, pics: Object.fromEntries(Object.entries(from?.pics || {}).map(([k, id]) => [k, held.get(id) || null])), draft: fromParts(from?.parts) }, example: note(from?.example, 'Example sentence'), notes: note(from?.notes, 'Notes'), n: h('span', { className: 'n' }) };
+    c.empty = () => !(type === 'cloze' ? c.state.draft.text.trim() : c.state.text.front.trim() || c.state.text.back.trim() || c.state.pics.front || c.state.pics.back) && !c.example.read() && !c.notes.read();
+    c.now = () => ({ layout: type, fields: type === 'cloze' ? { passage: { parts: toParts(c.state.draft) } } : Object.fromEntries(['front', 'back'].filter(k => c.state.text[k].trim() || c.state.pics[k]).map(k => [k, { text: c.state.text[k].trim(), ...(c.state.pics[k] && { image: c.state.pics[k].id }) }])) });
     c.sheet = sheet(c.state, { first: !at && !kept ? 'front' : null, onchange: changed, next: () => focus(list[list.indexOf(c) + 1]) }); c.sheet.show(type);
     c.bin = withIcon(h('button', { type: 'button', className: 'bin', 'aria-label': 'Remove this card', onclick: () => {
       const i = list.indexOf(c), had = !c.empty(); list.splice(i, 1); c.el.remove(); changed(); focus(list[Math.min(i, list.length - 1)]);
@@ -46,7 +53,7 @@ export async function addCards(deck) {
     const from = source.read(), all = tagList(tags), made = some.map(c => ({ ...c.now(), deck: place.value, ...(all.length && { tags: all }), ...(from && { source: from }), ...(c.example.read() && { example: c.example.read() }), ...(c.notes.read() && { notes: c.notes.read() }) }));
     const bare = made.find(m => !Object.keys(m.fields).length || (m.fields.passage && !m.fields.passage.parts.length));
     if (bare) { focus(some[made.indexOf(bare)]); throw new Error('One card has only an example or a note. Write its front too.'); }
-    await S.save(made.map(set => ({ type: 'item', ref: newId(), set }))); leave.dirty = leave.drop = null; await forget(); await S.local.set('type', type);
+    const { sets, files } = await settle(made, type === 'cloze' ? [] : picsNow()); await S.save(sets.map(set => ({ type: 'item', ref: newId(), set })), files); leave.dirty = leave.drop = null; await forget(); await S.local.set('type', type);
     const n = made.reduce((n, m) => n + cardCount(m), 0), later = made.filter(m => !cardCount(m)).length;
     go('/deck/' + place.value); toast([n && `Saved: ${count(n, 'card')}.`, later && (n ? `${later} more under "To finish".` : `Saved under "To finish".`)].filter(Boolean).join(' '));
   }, true);

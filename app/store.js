@@ -88,8 +88,10 @@ const same = (a, b) => {
 // an edit to another key made on another device. Returns the changes recorded.
 let saved = () => {};
 export const onSaved = fn => { saved = fn; }; // called after a change that still has to be synced
-export async function save(changes) {
-  const done = await tx(['kv', 'events', 'records'], 'readwrite', async (kv, events, records) => {
+// files: pictures that come with the changes, from prepareMedia. All of it is saved, or nothing.
+export async function save(changes, files = []) {
+  const done = await tx(['kv', 'events', 'records', ...(files.length ? ['media'] : [])], 'readwrite', async (kv, events, records, media) => {
+    for (const f of files) if (!await req(media.get(f.id))) await req(media.add({ ...f, synced: 0 }));
     const device = await req(kv.get('device')), at = Date.now(), out = [];
     // Never behind a change already seen, so an edit made after seeing another counts as later,
     // even when one device's clock is wrong. "at" is the plain clock time.
@@ -232,6 +234,17 @@ export async function addMedia(type, data) {
     await req(s.add({ id, synced: 0, type, sha256: sha, data }));
     return id;
   });
+}
+// Gives pictures a name without saving them yet: { ids, one for each, and files, for save() }. A file that is here already keeps its name.
+export async function prepareMedia(list) {
+  const files = new Map(), ids = [];
+  for (const { type, data } of list) {
+    allowed(type, data); const sha = await sha256(data), key = type + sha;
+    const old = files.get(key)?.id || (await tx(['media'], 'readonly', s => req(s.index('sha256').getAll(sha)))).find(m => m.type === type)?.id;
+    if (!old) files.set(key, { id: crypto.randomUUID(), type, sha256: sha, data });
+    ids.push(old || files.get(key).id);
+  }
+  return { ids, files: [...files.values()] };
 }
 export async function checkMedia({ id, type, sha256: want, data }) {
   if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id)) throw new Error('Bad picture or sound name');

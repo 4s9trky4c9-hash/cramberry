@@ -52,6 +52,11 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Each pair found is stored with the mode `match` and grade 3, for the time spent. That time counts towards the daily goal and the days studied.
   - A `match` review never moves the schedule, and is left out of everything about right, missed and how long a card takes: a wrong turn in this game is often only bad luck.
   - The area last played with stays on the device (`play`).
+- **Pictures** (`pictures.js`): each side of a card can hold one. It is stored together with its card, all or nothing (`prepareMedia`, then `save(changes, files)`). Test: `node tests/pictures.js`.
+  - A picture over 1,200 dots on its longest side or over 600 KB, or a photo that may say where it was taken, is drawn again as a smaller JPEG without those details. Others stay as they were.
+  - Pictures of cards still being added are kept on the device only (`addingPics`).
+  - Replacing or removing a picture never erases the old one, because older versions of the card still name it.
+- **Import cards** (`import.js`): `#/import`, or `#/import/<deck>` to make the new deck inside another. `importLink(deck)` is the way in, and can go on any screen. Pasted text is one card on each line, split at the first tab, comma or chosen mark.
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
 - **The editor saves only what was changed on the form**, so it does not undo an edit that arrived from another device meanwhile.
@@ -115,3 +120,24 @@ The owner decided on 31 December 2026 to go live before the "days later" check o
 ## Later
 
 - **Erase old deleted items for good**, mainly pictures and sounds, so the sync data does not grow forever. No format change is needed: each picture or sound is its own sync file, and an "erase" can be a new kind of change so that another device does not upload the file again. Two things to solve then: GitHub keeps old versions of deleted files, so shrinking the repository also means replacing its history; and a file may only go when no other item, or older version worth keeping, uses it. Hard to reverse, so ask first and suggest a backup.
+
+## Set files
+
+One deck to import, as one JSON file. Made by hand or by a tool; the app only reads it. Not a backup: it holds no ids, reviews or settings, and importing it twice makes two decks.
+
+```json
+{
+  "format": "cramberry-set",
+  "version": 1,
+  "name": "Sample set",
+  "cards": [
+    { "front": { "text": "la manzana" },
+      "back": { "text": "apple", "picture": { "type": "image/jpeg", "data": "<base64, without a data: prefix>" } } }
+  ]
+}
+```
+
+- `name` is needed, up to 200 letters. It can be changed before importing.
+- `cards`: 1 to 5,000, in the order they should be studied. `front` and `back` can each have `text` (up to 50,000 letters), a `picture`, or both. A card with one side only goes under "To finish"; one with neither is refused.
+- `type`: `image/jpeg`, `image/png`, `image/webp` or `image/gif`. Up to 10 MB for each picture, and 200 MB for the whole file. Every picture is opened as a check, and made smaller if it is big. The same picture used twice is stored once.
+- No other keys, so that a spelling mistake cannot lose anything. If any part is wrong, the card is named and nothing is added.
