@@ -42,7 +42,7 @@ export async function editor(id) {
   const finishing = isUnfinished(item, custom || undefined);
   let type = item.layout;
   const state = { text: Object.fromEntries(parts.map(f => [f.id, item.fields?.[f.id]?.text || ''])), pics: Object.fromEntries(parts.map(f => [f.id, item.fields?.[f.id]?.image ? { id: item.fields[f.id].image } : null])), draft: fromParts(item.fields?.passage?.parts) };
-  const { place, box: deckPart } = deckBox(all, item.deck), tags = tagBox(item.tags), source = sourceFields(item.source), example = note(item.example, 'Example sentence'), notes = note(item.notes, 'Notes');
+  const { place, box: deckPart } = deckBox(all, item.deck), tags = tagBox(item.tags), source = sourceFields(item.source), example = note(item.example, 'Example sentence'), notes = note(item.notes, 'Notes'), hint = note(item.hint, 'Your hint');
 
   // What is on the form now. Only what differs from the start is saved, so an edit that
   // arrived from another device meanwhile is not undone by boxes nobody touched.
@@ -52,7 +52,7 @@ export async function editor(id) {
     else for (const [k, v] of Object.entries(state.text)) if (v.trim() || fields[k] || state.pics[k]) {
       const { image, ...rest } = fields[k] || {}; fields[k] = { ...rest, text: v.trim(), ...(state.pics[k] && { image: state.pics[k].id }) };
     }
-    return { deck: place.value, layout: type, fields, tags: tagList(tags), source: source.read(), example: example.read(), notes: notes.read() };
+    return { deck: place.value, layout: type, fields, tags: tagList(tags), source: source.read(), example: example.read(), notes: notes.read(), hint: hint.read() };
   };
   const start = read(); leave.dirty = () => !same(read(), start);
   const cards = () => cardsOf({ id, ...read() }, custom || undefined).length;
@@ -83,6 +83,6 @@ export async function editor(id) {
   return [h('div', { className: 'edit', onkeydown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save.click(); } } },
     bar(finishing ? 'Finish this card' : 'Edit card', '/deck/' + item.deck, save, trash('atop')), h('div', { className: 'side' }, deckPart),
     h('div', { className: 'work' }, card.box, card.under, custom ? h('p', { className: 'dim makes' }, custom.name) : kindBox(type, to => { type = to; card.show(to); changed(); }), total),
-    h('div', { className: 'rest' }, extras([['Source', source.box, sourceText(source.read)], ['Tags', field('Tags', tags), () => tags.value.trim()], ['Example', example.box, example.read], ['Notes', notes.box, notes.read]])),
+    h('div', { className: 'rest' }, extras([['Source', source.box, sourceText(source.read)], ['Tags', field('Tags', tags), () => tags.value.trim()], ['Example', example.box, example.read], ['Notes', notes.box, notes.read], ['Hint', hint.box, hint.read]])),
     trash('atend'))];
 }

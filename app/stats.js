@@ -16,6 +16,8 @@ export function results(log, from = '') {
   const days = new Map(); for (const r of log) if (r[DAY] >= from && !days.has(r[DAY])) days.set(r[DAY], r[GRADE] === 1);
   return [...days.values()];
 }
+// On how many days a card was missed at least once.
+export const missedDays = log => new Set(log.filter(r => r[GRADE] === 1).map(r => r[DAY])).size;
 const tally = list => ({ missed: list.filter(Boolean).length, of: list.length });
 // groups: [[key, [logs]]]. The ones missed most come first. Groups with few answers say little, so they are left out.
 export const missedMost = (groups, from, least = 1) => groups.map(([key, logs]) => { const list = logs.map(l => results(l, from)).flat(); return { key, ...tally(list), last: list.slice(-8) }; }).filter(g => g.missed && g.of >= least);

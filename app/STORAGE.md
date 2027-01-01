@@ -10,7 +10,7 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 |---|---|---|
 | `deck` | a deck | `name`, `parent` (the deck it is in, if any), `subject`, `examDate`, `newPerDay` (5 if missing), `oneBlankADay` (on unless `false`), `mixOut` (left out of the daily mix), `deleted` |
 | `layout` | a deck's own fields, and which combinations become cards | `name`, `deck`, `fields`, `cards`, `deleted` |
-| `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `reverseOff` (the reverse card is in the Trash), `deleted` |
+| `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `hint` (the owner's own line; empty means skipped or cleared), `source`, `reverseOff` (the reverse card is in the Trash), `deleted` |
 | `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null`; `mixOut`: left out of the daily mix |
 | `settings` | `main` | `goalMinutes` (10 if missing, 0 for no goal) |
 | `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms`, `said` (what was typed, if it was not right) |
@@ -88,6 +88,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Nothing about the pace is stored: it is worked out each day from the date and what is left.
 - **Exams close together** (each at most 14 days from the next) are added up on the Today screen. It warns when they come to more than 30 new cards a day and at least a quarter above those decks' own limits.
 - **A lucky guess** is the grade Hard (2) under a new name, so older Hard reviews and the schedule are unchanged.
+- **The owner's own hint** belongs to the item, so both directions and all blanks share it. It is asked for once, right after a miss, when the card has been missed on three different days. "Show my hint" waits under the question. A right answer after opening it is saved as a guess (2); extra practice is not affected. An older version of the app keeps the hint and passes it on.
 - **Typed answers** use the same queue and schedule as flashcards, stored with the mode `type`. `typing.js` checks them. Right counts as Good. Only accents off counts as Hard. So does a right answer marked "I guessed", and then what was typed is not kept, because it was no mix-up. Anything else counts as Again, unless the owner chooses "Count it as right". Capitals and sentence punctuation are forgiven, and shown. Answers over 6 words, or with several lines or fields, are flipped instead.
 - **Extra practice** of chosen cards is stored with the mode `practice` or `practice-type`, and never moves the schedule.
 - **Flashcards and typed answers move the schedule.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).

@@ -14,7 +14,7 @@ const when = t => new Date(studyDay(new Date(t)) + 'T12:00').toLocaleDateString(
 function contents(item, layouts) {
   const names = new Map(layoutOf(item, layouts)?.fields.map(f => [f.id, f.name]));
   const text = f => (f.parts ? f.parts.map(p => p.blank ? `[${p.text}]` : p.text).join('') : f.text || '') + (f.sound ? ' (sound)' : '');
-  const rows = [...Object.entries(item.fields || {}).map(([k, f]) => [names.get(k) || k, text(f), f.image]), ['Example', item.example], ['Notes', item.notes], ['Tags', item.tags?.join(', ')], ['Source', [item.source?.title, item.source?.place].filter(Boolean).join(', ')]];
+  const rows = [...Object.entries(item.fields || {}).map(([k, f]) => [names.get(k) || k, text(f), f.image]), ['Example', item.example], ['Notes', item.notes], ['Hint', item.hint], ['Tags', item.tags?.join(', ')], ['Source', [item.source?.title, item.source?.place].filter(Boolean).join(', ')]];
   return h('details', {}, h('summary', {}, 'Show what is in it'), rows.filter(r => r[1]?.trim() || r[2]).map(([k, v, image]) => [h('p', { className: 'dim' }, k), image && picture(image), v?.trim() && h('p', { className: 'whole' }, v)]));
 }
 

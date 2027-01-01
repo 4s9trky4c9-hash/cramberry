@@ -9,7 +9,8 @@ import { auto } from './sync.js';
 import { GRADES, waitsWith, dueWith, addDays, stateOf } from './schedule.js';
 import { picture } from './pictures.js';
 import { swipeable } from './swipe.js';
-import { $, h, act, toast, button, count, pills, go } from './ui.js';
+import { missedDays } from './stats.js';
+import { $, h, act, toast, button, count, pills, go, leave } from './ui.js';
 import { allDecks, layoutOf } from './decks.js';
 
 // The owner's own balance counts for one study day, on this device: { day, want: { area: cards over the whole day } }.
@@ -127,26 +128,56 @@ function draw(s) {
   }
   // A missed card comes back, so it counts once more: "1 of 3" becomes "2 of 4".
   const total = s.turns + s.queue.length, answer = s.way === 'type' ? answerTo(c, s.layouts) : null;
+  if (s.asking) return drawAsk(s, close, total);
   if (answer) return drawTyped(s, c, answer, close, total);
   s.kit = null; s.box.classList.remove('typing');
   const [front, back] = faces(c, s.layouts, s.open), w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day);
-  const flash = h('div', { className: 'flash' + (touch() ? ' loose' : ''), 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, back, s.open && extras(c));
+  const flash = h('div', { className: 'flash' + (touch() ? ' loose' : ''), 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, hintPart(s, c), back, s.open && extras(c));
   s.box.replaceChildren(h('div', { className: 'top' }, ...barOf(s, c, close, total)),
     touch() ? swipeable(flash, s.open && ends(s).map(x => x[1]), (right, gone) => s.queue[0] === c && mark(s, ends(s)[right ? 1 : 0][0], gone)) : flash,
-    s.open && touch() ? h('div', { className: 'foot' }, s.extra && h('p', { className: 'dim' }, 'Extra practice. It does not change when this card comes back.'), sides(s, c, w))
+    s.open && touch() ? h('div', { className: 'foot' }, s.extra && h('p', { className: 'dim' }, 'Extra practice. It does not change when this card comes back.'), s.hinted === c.id && !s.extra && h('p', { className: 'dim' }, HINTED), sides(s, c, w))
       : s.open && s.extra ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Extra practice. It does not change when this card comes back.'), h('div', { className: 'grades two' }, [[1, 'Missed it'], [3, 'Got it']].map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label)))))
-      : s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, w[2] === w[4] ? `The last three all come back ${backIn(s, c, w[2]) === 'after exam' ? 'after the exam' : 'in ' + wait(w[2])}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, backIn(s, c, w[g]))))))
+      : s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, s.hinted === c.id ? HINTED : w[2] === w[4] ? `The last three all come back ${backIn(s, c, w[2]) === 'after exam' ? 'after the exam' : 'in ' + wait(w[2])}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' + (s.hinted === c.id ? ' two' : '') }, GRADES.filter(([g]) => g < 3 || s.hinted !== c.id).map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, backIn(s, c, w[g]))))))
       : h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Think of the answer first.'), touch() ? h('button', { type: 'button', className: 'main', onclick: () => flip(s) }, 'Show answer') : button('Show answer', () => flip(s), true)));
 }
+// ---- The owner's own hint ----
+const HINTED = 'With your hint, right counts as a guess.';
+// Under the question: a button, and after a tap the hint itself. s.hinted: the card it was opened for.
+const hintPart = (s, c) => !c.item.hint ? null : s.hinted === c.id ? h('p', { className: 'hint' }, c.item.hint) : s.open ? null : h('button', { type: 'button', className: 'hinter', onclick: e => {
+  e.stopPropagation(); if (s.open || s.busy || !settled(s)) return;
+  s.hinted = c.id; e.currentTarget.replaceWith(hintPart(s, c)); s.kit?.input.focus();
+} }, 'Show my hint');
+const HINT_AFTER = 3; // days on which a card was missed
+// Asks once for each item. Skipping is kept too, as an empty hint, so no device asks again.
+async function askFor(c, log) {
+  if (missedDays(log) < HINT_AFTER) return null;
+  const now = await S.find('item', c.item.id); return now && now.hint === undefined ? c : null;
+}
+function drawAsk(s, close, total) {
+  const c = s.asking, text = h('textarea', { rows: 2, maxLength: 1000 });
+  const put = async hint => {
+    if (s.busy) return; s.busy = true;
+    try { await S.save([{ type: 'item', ref: c.item.id, set: { hint } }]); } finally { s.busy = false; }
+    for (const x of [c, ...s.queue]) if (x.item.id === c.item.id) x.item.hint = hint;
+    leave.dirty = s.asking = null; if (active() === s) draw(s);
+  };
+  s.kit = null; s.box.classList.remove('typing'); leave.dirty = () => active() === s && s.asking === c && !!text.value.trim();
+  s.box.replaceChildren(h('div', { className: 'top' }, ...barOf(s, c, close, total).slice(0, 2)),
+    h('div', { className: 'flash ask' }, h('h1', {}, 'This one keeps slipping away'), ...faces(c, s.layouts, true).filter(Boolean), h('label', {}, 'A line to remember it by', text), h('p', { className: 'dim' }, 'Next time it waits under the card until you ask for it. You can change it in Edit card.')),
+    h('div', { className: 'foot' }, h('div', { className: 'asked' }, button('Skip', () => put('')), button('Save hint', () => { if (!text.value.trim()) throw new Error('Write a line first, or choose Skip'); return put(text.value.trim()); }, true))));
+}
+
 // On a touch screen a card is pushed aside: left for not known, right for known. The line under it says so, and can be tapped instead. Between them is a lucky guess.
 const touch = () => matchMedia('(pointer: coarse)').matches;
-const SIDES = s => s.extra ? [[1, 'Missed it'], [3, 'Got it']] : [[1, 'Didn\u2019t know'], [2, 'Guessed it'], [3, 'Knew it']];
+const SIDES = s => s.hinted && s.hinted === s.queue[0]?.id && !s.extra ? [[1, 'Didn\u2019t know'], [2, 'Guessed it']] : s.extra ? [[1, 'Missed it'], [3, 'Got it']] : [[1, 'Didn\u2019t know'], [2, 'Guessed it'], [3, 'Knew it']];
 const ends = s => [SIDES(s)[0], SIDES(s).at(-1)]; // what a swipe can say; a guess is a tap
-const sides = (s, c, w) => h('div', { className: 'sides' }, SIDES(s).map(([g, label]) => { const back = !s.extra && backIn(s, c, w[g]);
-  return h('button', { type: 'button', 'aria-label': label + (back ? ', ' + back : ''), onclick: act(() => mark(s, g)) }, h('strong', {}, g === 1 && '\u2190 ', label, g === 3 && ' \u2192'), back && h('span', {}, back)); }));
+const sides = (s, c, w) => h('div', { className: 'sides' }, SIDES(s).map(([g, label], i, all) => { const back = !s.extra && backIn(s, c, w[g]);
+  return h('button', { type: 'button', 'aria-label': label + (back ? ', ' + back : ''), onclick: act(() => mark(s, g)) }, h('strong', {}, g === 1 && '\u2190 ', label, i === all.length - 1 && ' \u2192'), back && h('span', {}, back)); }));
 // An answer given on a touch screen, with a way back. It is saved at once. Undo adds a change that says it should not count.
 async function mark(s, g, gone) {
-  const c = s.queue[0], was = { queue: [...s.queue], done: s.done, turns: s.turns }, day = s.day, ms = performance.now() - s.began, e = await grade(s, g, gone);
+  if (!s.open || s.busy) return false;
+  if (!SIDES(s).some(x => x[0] === g)) g = SIDES(s).at(-1)[0]; // a key, after the hint was opened
+  const c = s.queue[0], was = { queue: [...s.queue], done: s.done, turns: s.turns, hinted: s.hinted, asking: null }, said = SIDES(s).find(x => x[0] === g)[1].toLowerCase(), day = s.day, ms = performance.now() - s.began, e = await grade(s, g, gone);
   if (!e) return false;
   const undo = async () => {
     if (s.busy) return offer();
@@ -154,9 +185,10 @@ async function mark(s, g, gone) {
     try { await S.undoReview(c.id, e.id); } catch (err) { console.error(err); toast(`Not undone. ${err.message}`, undo); return; } finally { s.busy = false; }
     if (active() !== s) return;
     if (!s.extra && studyDay() !== day) return fresh(s);
+    if (s.asking) leave.dirty = null;
     Object.assign(s, was, { open: true, check: null }); if (!s.extra) keep(s);
     draw(s); s.began = performance.now() - ms;
-  }, offer = () => toast('Last card: ' + SIDES(s).find(x => x[0] === g)[1].toLowerCase(), undo, 8000);
+  }, offer = () => toast('Last card: ' + said, undo, 8000);
   offer(); return true;
 }
 const keep = s => S.local.set('reviewing', { day: s.day, ids: s.ids || '', done: s.done, turns: s.turns }).catch(e => console.error(e));
@@ -182,19 +214,19 @@ function kitFor(s) {
 function drawTyped(s, c, answer, close, total) {
   const k = s.kit || kitFor(s), r = s.check;
   k.top.replaceChildren(...barOf(s, c, close, total).filter(Boolean));
-  k.flash.replaceChildren(...[faces(c, s.layouts, s.open)[0], ...(s.open ? backPictures(c) : []), s.open && extras(c)].filter(Boolean));
+  k.flash.replaceChildren(...[faces(c, s.layouts, s.open)[0], hintPart(s, c), ...(s.open ? backPictures(c) : []), s.open && extras(c)].filter(Boolean));
   k.label.textContent = c.card.blank ? 'What is missing?' : 'Your answer'; k.input.readOnly = s.open;
   if (!s.open) {
     s.answer = answer; k.input.value = ''; k.result.replaceChildren();
     k.foot.replaceChildren(button('Check', () => submit(s), true), button('I don\u2019t know', () => showTyped(s, { result: 'shown', right: [[answer, false]] })));
     k.input.focus(); return;
   }
-  const w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day), g = { right: 3, almost: 2, wrong: 1, shown: 1 }[r.result], row = (label, list) => h('div', {}, h('span', { className: 'dim' }, label), h('span', { className: 'typed' }, marked(list)));
+  const w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day), hinted = s.hinted === c.id && !s.extra, best = hinted ? 2 : 3, g = { right: best, almost: 2, wrong: 1, shown: 1 }[r.result], row = (label, list) => h('div', {}, h('span', { className: 'dim' }, label), h('span', { className: 'typed' }, marked(list)));
   const guess = g === 3 && !s.extra, next = button('Continue', () => gradeTyped(s, g), true);
   k.result.replaceChildren(h('div', { className: 'check ' + r.result }, h('strong', {}, HEAD[r.result] + (r.result === 'right' && r.off ? `. Check the ${r.off}` : '')),
     r.you && (r.result !== 'right' || r.off) && row('You', r.you), row('Answer', r.right)));
   const back = g => w[g] === 0 ? 'later today' : backIn(s, c, w[g]) === 'after exam' ? 'after the exam' : `in ${wait(w[g])}`;
-  k.foot.replaceChildren(h('p', { className: 'dim' }, s.extra ? 'Extra practice. It does not change when this card comes back.' : `Comes back ${back(g)}.` + (g < 3 && r.you ? ` If counted as right, ${back(3)}.` : guess ? ` If you guessed, ${back(2)}.` : '')), next, ...(guess ? [button('I guessed', () => gradeTyped(s, 2))] : []), ...(g < 3 && r.you ? [button('Count it as right', () => gradeTyped(s, 3))] : []));
+  k.foot.replaceChildren(h('p', { className: 'dim' }, s.extra ? 'Extra practice. It does not change when this card comes back.' : `Comes back ${back(g)}.` + (r.result === 'right' && hinted ? ' ' + HINTED : g < best && r.you ? ` If counted as right, ${back(best)}.` : guess ? ` If you guessed, ${back(2)}.` : '')), next, ...(guess ? [button('I guessed', () => gradeTyped(s, 2))] : []), ...(g < best && r.you ? [button('Count it as right', () => gradeTyped(s, 3))] : []));
   next.focus();
 }
 function submit(s) {
@@ -212,7 +244,7 @@ async function gradeTyped(s, g) {
 }
 // A tap meant for the last card must not land on the next one.
 const settled = s => performance.now() - s.since > 200;
-function flip(s) { if (s.open || s.busy || !s.queue.length || !settled(s)) return; const began = s.since; s.open = true; draw(s); s.began = began; }
+function flip(s) { if (s.open || s.busy || s.asking || !s.queue.length || !settled(s)) return; const began = s.since; s.open = true; draw(s); s.began = began; }
 // gone: on a touch screen, settles when the card has left the screen. Returns the saved review.
 async function grade(s, g, gone) {
   if (!s.open || s.busy || !settled(s)) return;
@@ -221,25 +253,28 @@ async function grade(s, g, gone) {
     const c = s.queue[0];
     // What was typed is kept when it was not right, so the card's own page can show what it gets mixed up with.
     const said = s.kit && g < 3 && s.check.result !== 'right' ? s.check.said : undefined;
+    // A right answer after opening the hint is a guess.
+    if (s.hinted === c.id && !s.extra && g > 2) g = 2;
     const [saved] = await S.review(c.id, g, s.extra ? (s.kit ? 'practice-type' : 'practice') : s.kit ? 'type' : 'flashcards', Math.min(Math.round(performance.now() - s.began), 864e5), said);
     s.queue.shift();
     // A missed card comes back about ten cards later, or at the end. The new state is read back from storage.
     if (g === 1) s.queue.splice(10, 0, { ...c, state: await S.stateOf(c.id) }); else s.done++;
+    if (g === 1) s.asking = await askFor(c, await S.logOf(c.id));
     s.turns++; if (!s.extra) await keep(s);
-    await gone; s.open = false;
+    await gone; s.open = false; s.hinted = null;
     if (studyDay() !== s.day) await fresh(s); else draw(s);
     return saved;
   } finally { s.busy = false; }
 }
 // It is past 4 a.m.: a new study day, with its own cards.
 async function fresh(s) { if (s.extra) { s.day = studyDay(); return draw(s); } Object.assign(s, await today(s.ids ? s.ids.split('+') : null), { open: false, done: 0, turns: 0 }); draw(s); }
-document.addEventListener('visibilitychange', () => { const s = active(); if (s && !document.hidden && !s.open && !s.busy && studyDay() !== s.day) fresh(s); });
+document.addEventListener('visibilitychange', () => { const s = active(); if (s && !document.hidden && !s.open && !s.busy && !s.asking && studyDay() !== s.day) fresh(s); });
 
 addEventListener('keydown', e => {
   const s = active();
   // While typing, keys belong to the box and its buttons. Holding Enter must not skip past the result.
   if (s?.kit) { if (e.repeat && e.key === 'Enter') e.preventDefault(); return; }
-  if (e.target.closest?.('.menu')) return;
+  if (s?.asking || e.target.closest?.('.menu, .hinter')) return;
   if (!s || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === ' ') { e.preventDefault(); flip(s); }
   else if (s.open && (touch() ? /^[1-3]$/ : /^[1-4]$/).test(e.key)) act(() => (touch() ? mark : grade)(s, s.extra && e.key !== '1' ? 3 : Number(e.key)))({ currentTarget: null });

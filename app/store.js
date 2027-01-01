@@ -173,6 +173,7 @@ export const layouts = () => tx(['records'], 'readonly', async s => new Map((awa
 
 // Every studied card's reviews, oldest first: card id -> [[time, device, id, day, grade, mode, ms, what was typed if it was wrong]].
 export const progress = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('progress'))).filter(r => r.log?.length).map(r => [r.id, r.log])));
+export const logOf = card => tx(['records'], 'readonly', async s => (await req(s.get(['progress', card])))?.log || []);
 export const stateOf = card => tx(['records'], 'readonly', async s => scheduleOf((await req(s.get(['progress', card])))?.log));
 
 // ---- Trash ----

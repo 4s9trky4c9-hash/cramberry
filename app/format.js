@@ -33,7 +33,7 @@ const KEYS = {
   layout: { name: str(200), deck: id, deleted: flag,
     fields: v => list(layoutField, 100)(v) && unique(v, f => f.id),
     cards: v => list(layoutCard, 100)(v) && unique(v, c => c.id) },
-  item: { deck: id, layout: id, reverseOff: flag, fields, tags: list(str(100, 1), 200), notes: str(TEXT), example: str(TEXT),
+  item: { deck: id, layout: id, reverseOff: flag, fields, tags: list(str(100, 1), 200), notes: str(TEXT), example: str(TEXT), hint: str(TEXT), // hint: '' means asked for, but skipped or cleared
     source: maybe(shape({ kind: str(50), title: str(1000), place: str(1000) })), deleted: flag },
   card: { paused: maybe(v => v === 'always' || isDay(v)), mixOut: flag }, // a day means: back on that day
   settings: { goalMinutes: whole(0, 600) }

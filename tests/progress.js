@@ -63,7 +63,7 @@ suite(__filename, async ({ browser, url, step }) => {
 
   // ---- Extra practice, and keeping what was typed ----
   const due = id => p.evaluate(id => S.stateOf(id).then(JSON.stringify), id), log = id => p.evaluate(id => S.progress().then(m => m.get(id)), id), before = [await due('ten/forward'), await due('ir/forward')];
-  await open('progress'); await tap('Practice these 2'); await at('practice/'); await wait(230); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('nav')).display), 'none'); await tap('Show answer'); await see('does not change when this card comes back'); await wait(230); await tap('Missed it'); await see('they went'); await wait(230);
+  await open('progress'); await tap('Practice these 2'); await at('practice/'); await wait(230); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('nav')).display), 'none'); await tap('Show answer'); await see('does not change when this card comes back'); await wait(230); await tap('Missed it'); await see('A line to remember it by'); await tap('Skip'); await see('they went'); await wait(230);
   await press(' '); await see('Got it'); await wait(230); await press('3'); await see('we have'); await wait(230); await tap('Show answer'); await wait(230); await tap('Got it'); await see('You practiced 2 cards.'); await tap('Back'); await at('progress');
   assert.deepEqual([await due('ten/forward'), await due('ir/forward')], before); assert.deepEqual((await log('ten/forward')).slice(-2).map(r => [r[4], r[5]]), [[1, 'practice'], [3, 'practice']]); await see('missed 3 of 4');
   await p.evaluate(() => S.local.set('way', 'type')); await open('card/' + card('ten/forward')); await tap('Practice it'); await at('practice/'); await wait(230);
