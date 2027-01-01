@@ -4,7 +4,7 @@ import { BUILT_IN, cardsOf } from './cards.js';
 import { passageEditor, question } from './passage.js';
 import { pictureBox } from './pictures.js';
 import { looks, sticker, drawing } from './look.js';
-import { ups, topOf } from './tree.js';
+import { topOf } from './tree.js';
 import { choice } from './decks.js';
 import { h, button, count, field, grow } from './ui.js';
 
@@ -29,11 +29,12 @@ export const tagBox = tags => h('input', { value: (tags || []).join(', '), place
 // The top of the screen stays in view: close, the title, and Save.
 export const bar = (title, to, save, ...more) => h('div', { className: 'bar' }, h('a', { className: 'close', href: '#' + to, 'aria-label': 'Close' }, '✕'), h('h1', {}, title), more, save);
 
-export function deckBox(decks, id) {
-  const look = looks(decks.filter(d => !d.up)), up = ups(decks), dot = h('span', { className: 'dot' });
+// decks: all of them. Only sets can be chosen, and the one the card is in now.
+export function deckBox({ decks: all, kinds }, id) {
+  const look = looks(all.filter(d => !d.up)), up = new Map(all.map(d => [d.id, d.up])), decks = all.filter(d => d.id === id || kinds.get(d.id) === 'set'), dot = h('span', { className: 'dot' });
   const draw = () => dot.replaceChildren(sticker(look.get(topOf(up, place.value)))), place = h('select', { onchange: draw }, decks.map(choice));
   place.value = id; if (!place.value) place.value = decks[0].id;
-  draw(); return { place, box: h('div', { className: 'deckbox' }, dot, field('Deck', place)) };
+  draw(); return { place, box: h('div', { className: 'deckbox' }, dot, field('Set', place)) };
 }
 
 export function kindBox(type, onpick) {

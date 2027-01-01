@@ -2,18 +2,18 @@
 import * as S from './store.js';
 import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
 import { fromParts, toParts } from './blanks.js';
-import { allDecks } from './decks.js';
+import { allPlaces, allSets } from './decks.js';
 import { settle } from './pictures.js';
 import { h, toast, button, section, count, field, pills, go, leave } from './ui.js';
 import { sourceFields, sourceText, tagBox, tagList, bar, deckBox, kindBox, sheet, extras, note, makes, withIcon, BIN } from './form.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const area = (value, rows = 2, more = {}) => h('textarea', { value, rows, maxLength: 50000, ...more });
-export const noDecks = title => [h('div', { className: 'one' }, h('h1', {}, title), section('', h('p', {}, 'Make a deck first.'), button('New deck', () => go('/deck-new'), true)))];
+export const noDecks = title => [h('div', { className: 'one' }, h('h1', {}, title), section('', h('p', {}, 'Make a set for your cards first. It goes in a study area, in the Library.'), button('Library', () => go('/library'), true)))];
 
 // ---- Quick add ----
 export async function quickAdd() {
-  const [decks, last] = await Promise.all([allDecks(), S.local.get('quick')]);
+  const [decks, last] = await Promise.all([allSets(), S.local.get('quick')]);
   if (!decks.length) return noDecks('Quick add');
   let deck = decks.some(d => d.id === last?.deck) ? last.deck : decks[0].id;
   const front = area('', 2, { className: 'big', 'data-first': '' }), example = area('', 2), source = sourceFields(last?.source && { ...last.source, place: '' });
@@ -27,7 +27,7 @@ export async function quickAdd() {
     leave.dirty = null; return ref;
   };
   return [h('div', { className: 'one' }, h('h1', {}, 'Quick add'),
-    h('p', { className: 'dim' }, 'Deck'), pills('Deck', decks.map(d => [d.id, d.path]), deck, v => { deck = v; }),
+    h('p', { className: 'dim' }, 'Set'), pills('Set', decks.map(d => [d.id, d.path]), deck, v => { deck = v; }),
     field('Word or question', front), source.box, h('p', { className: 'dim' }, 'The source is remembered for your next card.'), field('Sentence (optional)', example),
     h('div', { className: 'stack' }, button('Save, finish later', async () => { await save(); go('/quick'); toast('Saved under "To finish".'); }, true),
       button('Add the answer now', async () => { go('/item/' + await save()); })))];
@@ -35,15 +35,14 @@ export async function quickAdd() {
 
 // ---- Edit card ----
 export async function editor(id) {
-  const [item, decks, layouts] = await Promise.all([S.find('item', id), allDecks(), S.layouts()]);
+  const [item, all, layouts] = await Promise.all([S.find('item', id), allPlaces(), S.layouts()]);
   if (!item || item.deleted) return [h('div', { className: 'one' }, h('p', {}, 'That card is not here. It may have been deleted.'), button('Library', () => go('/library')))];
-  if (!decks.length) return noDecks('Edit card');
   const custom = BUILT_IN[item.layout] ? null : layouts.get(item.layout), parts = (custom || BUILT_IN.basic).fields;
   // A quick add waiting for its answer: the cursor goes straight to the first empty box.
   const finishing = isUnfinished(item, custom || undefined);
   let type = item.layout;
   const state = { text: Object.fromEntries(parts.map(f => [f.id, item.fields?.[f.id]?.text || ''])), pics: Object.fromEntries(parts.map(f => [f.id, item.fields?.[f.id]?.image ? { id: item.fields[f.id].image } : null])), draft: fromParts(item.fields?.passage?.parts) };
-  const { place, box: deckPart } = deckBox(decks, item.deck), tags = tagBox(item.tags), source = sourceFields(item.source), example = note(item.example, 'Example sentence'), notes = note(item.notes, 'Notes');
+  const { place, box: deckPart } = deckBox(all, item.deck), tags = tagBox(item.tags), source = sourceFields(item.source), example = note(item.example, 'Example sentence'), notes = note(item.notes, 'Notes');
 
   // What is on the form now. Only what differs from the start is saved, so an edit that
   // arrived from another device meanwhile is not undone by boxes nobody touched.

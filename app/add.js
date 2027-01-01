@@ -2,17 +2,17 @@
 import * as S from './store.js';
 import { BUILT_IN, newId } from './cards.js';
 import { fromParts, toParts } from './blanks.js';
-import { allDecks } from './decks.js';
+import { allPlaces } from './decks.js';
 import { noDecks } from './editor.js';
 import { settle } from './pictures.js';
 import { h, toast, button, count, field, go, leave } from './ui.js';
 import { sourceFields, sourceText, tagBox, tagList, bar, deckBox, kindBox, sheet, extras, note, makes, cardCount, withIcon, PLUS, BIN } from './form.js';
 
 export async function addCards(deck) {
-  const [decks, type0, kept, keptPics] = await Promise.all([allDecks(), S.local.get('type'), S.local.get('adding'), S.local.get('addingPics')]), held = new Map((keptPics || []).map(p => [p.id, p]));
-  if (!decks.length) return noDecks('Add cards');
+  const [all, type0, kept, keptPics] = await Promise.all([allPlaces(), S.local.get('type'), S.local.get('adding'), S.local.get('addingPics')]), held = new Map((keptPics || []).map(p => [p.id, p]));
+  if (![...all.kinds.values()].includes('set')) return noDecks('Add cards');
   let type = BUILT_IN[kept?.type || type0] ? kept?.type || type0 : 'basic', timer, list = [];
-  const { place, box: deckPart } = deckBox(decks, kept?.deck || deck), tags = tagBox(kept?.tags), source = sourceFields(kept?.source);
+  const { place, box: deckPart } = deckBox(all, kept?.deck || deck), tags = tagBox(kept?.tags), source = sourceFields(kept?.source);
   const holder = h('div', { className: 'list' }), total = h('p', { className: 'dim makes', 'aria-live': 'polite' });
 
   // Cards being written are kept on this device, so closing the app in the middle of a long list loses nothing.

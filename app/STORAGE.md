@@ -29,6 +29,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Deleted on one device, edited on another:** it stays deleted, whichever came last, and the deleted copy keeps the edit.
 - **Changing both directions to one way** asks first, then lists the reverse card in the Trash. No review is touched; restoring it makes the entry both directions again.
 - **Decks inside decks:** any deck can hold cards, other decks, or both. Only `parent` says so; moving a deck changes that one key, and no card is touched. A deck without it is at the top. If two devices move decks into each other, the one with the lowest id is shown at the top, the same on every device. A parent that has not arrived yet counts as the top.
+- **Study areas, folders and sets** are all stored as decks (`places.js` holds the rules; `mayHold` says what can go where). `kind: "folder"` marks one that holds others; at the top of the library it is an area. A deck without `kind` counts as a folder if it holds decks and no cards of its own, and as a set otherwise. Nothing is converted by itself: `kind` is only added when the owner makes something, or moves something in or out. Older versions of the app keep the key and ignore it. Test: `node tests/places.js`.
 - **Limits and exam dates** belong to the cards directly in a deck. Studying a deck includes every deck inside it, each with its own rules.
 - **Deleting a deck with decks inside** hides them all without marking them. A deck restored while the one around it is still deleted goes to the top.
 - **Deleting a deck** hides its items without marking each one, so restoring the deck brings back exactly the items that were in it.
@@ -56,7 +57,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - A picture over 1,200 dots on its longest side or over 600 KB, or a photo that may say where it was taken, is drawn again as a smaller JPEG without those details. Others stay as they were.
   - Pictures of cards still being added are kept on the device only (`addingPics`).
   - Replacing or removing a picture never erases the old one, because older versions of the card still name it.
-- **Import cards** (`import.js`): `#/import`, or `#/import/<deck>` to make the new deck inside another. `importLink(deck)` is the way in, and can go on any screen. Pasted text is one card on each line, split at the first tab, comma or chosen mark.
+- **Import cards** (`import.js`): `#/import`, or `#/import/<deck>` to start with an area or folder chosen. `importLink(deck)` is the way in, and can go on any screen. Pasted text is one card on each line, split at the first tab, comma or chosen mark.
 - **Review counter:** counts turns, so a missed card adds one. How far a review is stays on the device (`reviewing`) until it is done or the study day ends, so a reload goes on counting.
 - **Before an exam** a better grade never brings a card back sooner than a worse one would have (`less` in `schedule.js`). Test for this and other faults found in use: `node tests/round2.js`.
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.

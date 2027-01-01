@@ -4,7 +4,7 @@ import * as Sync from './sync.js';
 import { exportBackup, importBackup } from './backup.js';
 import { dayOf } from './format.js';
 import { h, toast, act, button, section, rows, count, field, pills } from './ui.js';
-import { allDecks, back, limitBox, readLimit } from './decks.js';
+import { allSets, back, limitBox, readLimit } from './decks.js';
 import { goalOf } from './mix.js';
 import { installed, version } from './install.js';
 import { rulesFor } from './plan.js';
@@ -19,11 +19,11 @@ async function viewDevice() {
 }
 
 async function viewStudy() {
-  const decks = await allDecks(), own = decks.map(d => [d, limitBox(rulesFor(d).limit)]);
-  if (!decks.length) return section('New cards a day', h('p', { className: 'dim' }, 'Each deck has its own limit, set when you make the deck. A study day ends at 4 a.m.'));
+  const decks = await allSets(), own = decks.map(d => [d, limitBox(rulesFor(d).limit)]);
+  if (!decks.length) return section('New cards a day', h('p', { className: 'dim' }, 'Each set has its own limit, chosen when you make it. A study day ends at 4 a.m.'));
   return section('New cards a day', own.map(([d, box]) => field(d.path, box)),
     h('p', {}, `Together: up to ${count(decks.reduce((n, d) => n + rulesFor(d).limit, 0), 'new card')} a day. Each one means several reviews over the next weeks.`),
-    h('p', { className: 'dim' }, 'An exam date can raise a deck\'s number for a while. A study day ends at 4 a.m.'),
+    h('p', { className: 'dim' }, 'An exam date can raise a set\'s number for a while. A study day ends at 4 a.m.'),
     h('div', { className: 'row' }, button('Save limits', async () => {
       const changes = own.map(([d, box]) => [d, readLimit(box)]).filter(([d, n]) => n !== rulesFor(d).limit).map(([d, n]) => ({ type: 'deck', ref: d.id, set: { newPerDay: n } }));
       if (changes.length) await S.save(changes);

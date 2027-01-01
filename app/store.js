@@ -176,7 +176,7 @@ export const remove = (type, ref) => save([{ type, ref, set: { deleted: true } }
 export const REVERSE = 'reverse';
 // What was deleted, newest first: [{ type, record, deletedAt, items, decks }]. "record" holds the latest
 // content, including edits another device made without knowing about the deletion.
-// "items" and "decks" are how many (and "inside", the items themselves) went with a deleted deck; they are not listed one by one.
+// "items" and "decks" are how many (and "inside" and "around", which ones) went with a deleted deck; they are not listed one by one.
 export const trash = () => tx(['records'], 'readonly', async s => {
   const rows = await req(s.getAll()), out = [], decks = rows.filter(r => r.type === 'deck').map(flat), up = ups(decks), own = new Set(decks.filter(d => d.deleted).map(d => d.id));
   const studied = new Set(rows.filter(r => r.type === 'progress').map(r => r.id)), off = gone(decks);
@@ -185,7 +185,7 @@ export const trash = () => tx(['records'], 'readonly', async s => {
     if (!r.values.deleted) continue;
     const inside = r.type === 'deck' ? within(up, [r.id], own) : new Set();
     const items = inside.size ? rows.filter(i => i.type === 'item' && inside.has(i.values.deck) && !i.values.deleted).map(flat) : [];
-    out.push({ type: r.type, record: flat(r), deletedAt: r.stamps.deleted.at, items: items.length, inside: items, decks: Math.max(0, inside.size - 1) });
+    out.push({ type: r.type, record: flat(r), deletedAt: r.stamps.deleted.at, items: items.length, inside: items, decks: Math.max(0, inside.size - 1), around: [...inside].filter(id => id !== r.id) });
   }
   return out.sort((a, b) => b.deletedAt - a.deletedAt);
 });
@@ -202,7 +202,7 @@ export async function restore(type, ref, deck) {
   if (type === 'item') {
     if (deck) set.deck = deck;
     const home = deck || (await find('item', ref)).deck;
-    if (!decks.some(d => d.id === home) || off.has(home)) throw new Error('Its deck was deleted too. Restore the deck first, or choose another deck.');
+    if (!decks.some(d => d.id === home) || off.has(home)) throw new Error('Its set was deleted too. Restore the set first, or choose another.');
   }
   return save([{ type, ref, set }]);
 }

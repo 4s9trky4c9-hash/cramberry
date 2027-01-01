@@ -1,14 +1,15 @@
-// "Import cards": makes a new deck from text pasted from another app, or from a set file, which can carry pictures.
+// "Import cards": makes a new set from text pasted from another app, or from a set file, which can carry pictures.
 // The set file is described in STORAGE.md. Everything is checked before anything is saved, and it is saved in one go.
 import * as S from './store.js';
 import { newId } from './cards.js';
 import { unb64 } from './crypt.js';
 import { picture, shrink, settle } from './pictures.js';
-import { back } from './decks.js';
+import { back, allPlaces, choice } from './decks.js';
+import { mark } from './places.js';
 import { h, toast, button, count, field, pills, go, leave } from './ui.js';
 
 const FORMAT = 'cramberry-set', LONG = 50000, MANY = 5000, BIG = 200 * 1024 * 1024;
-// The way in. Put it on any screen. into: the deck the new one goes in, or nothing for the top of the library.
+// The way in. Put it on any screen. into: the area or folder the new set goes in, if that is known.
 export const importLink = into => h('a', { className: 'tile dashed', href: '#/import' + (into ? '/' + into : '') }, 'Import cards', h('span', { 'aria-hidden': 'true' }, '›'));
 
 // ---- Reading ----
@@ -55,17 +56,18 @@ export async function readSet(text) {
   return { name: d.name.trim(), cards };
 }
 const full = s => !!(s.text || s.picture), whole = c => full(c.front) && full(c.back);
-// Makes the deck. Returns its id.
-export async function addSet({ name, cards }, parent) {
+// Makes the set. Returns its id. more: changes to save with it.
+export async function addSet({ name, cards }, parent, more = []) {
   const deck = newId(), side = s => ({ text: s.text, ...(s.picture && { image: s.picture.id }) });
   const { sets, files } = await settle(cards.map(c => ({ deck, layout: 'basic', fields: Object.fromEntries(['front', 'back'].filter(k => full(c[k])).map(k => [k, side(c[k])])) })), cards.flatMap(c => [c.front.picture, c.back.picture]));
-  await S.save([{ type: 'deck', ref: deck, set: { name, ...(parent && { parent }) } }, ...sets.map(set => ({ type: 'item', ref: newId(), set }))], files);
+  await S.save([{ type: 'deck', ref: deck, set: { name, ...(parent && { parent }) } }, ...more, ...sets.map(set => ({ type: 'item', ref: newId(), set }))], files);
   return deck;
 }
 
 // ---- The screen ----
 export async function importScreen(into) {
-  const outer = into && await S.find('deck', into), parent = outer && !outer.deleted ? outer : null;
+  const { decks, kinds } = await allPlaces(), places = decks.filter(d => kinds.get(d.id) !== 'set'), parent = places.find(d => d.id === into);
+  const where = h('select', {}, h('option', { value: '' }, 'Not in an area yet'), places.map(choice)); where.value = parent?.id || '';
   let way = 'text', split = '\t', set = null, turn = 0;
   const text = h('textarea', { rows: 8, className: 'paste', spellcheck: false, oninput: () => show() }), other = h('input', { maxLength: 20, autocapitalize: 'none', autocomplete: 'off', oninput: () => show() }), name = h('input', { maxLength: 200, autocomplete: 'off' });
   const look = h('div', { className: 'preview', 'aria-live': 'polite' }), otherBox = h('div', { hidden: true }, field('What is between the two', other));
@@ -82,8 +84,8 @@ export async function importScreen(into) {
   };
   const add = button('Import', async () => {
     const { cards, bad } = now(); if (bad.length || !cards.length) return;
-    if (!name.value.trim()) { name.focus(); throw new Error('Give the new deck a name'); }
-    const deck = await addSet({ name: name.value.trim(), cards }, parent?.id); leave.dirty = null; go('/deck/' + deck);
+    if (!name.value.trim()) { name.focus(); throw new Error('Give the new set a name'); }
+    const deck = await addSet({ name: name.value.trim(), cards }, where.value, mark([where.value], decks, kinds)); leave.dirty = null; go('/deck/' + deck);
     const ok = cards.filter(whole).length; toast(`Imported ${count(ok, 'card')}.` + (ok < cards.length ? ` ${cards.length - ok} more under "To finish".` : ''));
   }, true);
   const open = h('input', { type: 'file', onchange: async e => {
@@ -93,8 +95,8 @@ export async function importScreen(into) {
   } });
   const byText = h('div', { className: 'by' }, h('p', { className: 'dim' }, 'In Quizlet, open your set and choose Export from its menu. Copy the text and paste it here. Pictures do not come along this way.'), field('One card on each line', text),
       h('p', { className: 'dim' }, 'Between the two sides'), pills('Between the two sides', [['\t', 'Tab'], [',', 'Comma'], [null, 'Something else']], split, v => { split = v; otherBox.hidden = v !== null; show(); }), otherBox),
-    byFile = h('div', { className: 'by', hidden: true }, h('p', { className: 'dim' }, 'A Cramberry set file holds one deck, with its pictures.'), h('label', { className: 'file' }, 'Choose a set file', open));
+    byFile = h('div', { className: 'by', hidden: true }, h('p', { className: 'dim' }, 'A Cramberry set file holds one set, with its pictures.'), h('label', { className: 'file' }, 'Choose a set file', open));
   leave.dirty = () => !!(text.value.trim() || set); show();
-  return [h('div', { className: 'one import' }, back(parent ? '/deck/' + parent.id : '/library', parent ? parent.name : 'Library'), h('h1', {}, 'Import cards'), h('p', {}, parent ? `This makes a new deck in ${parent.name}.` : 'This makes a new deck. Nothing you have now is changed.'),
-    pills('Where from', [['text', 'Paste text'], ['file', 'Set file']], way, v => { way = v; byText.hidden = v !== 'text'; byFile.hidden = v !== 'file'; show(); }), byText, byFile, field('Name of the new deck', name), look, add)];
+  return [h('div', { className: 'one import' }, back(parent ? '/deck/' + parent.id : '/library', parent ? parent.name : 'Library'), h('h1', {}, 'Import cards'), h('p', {}, 'This makes a new set. Nothing you have now is changed.'),
+    pills('Where from', [['text', 'Paste text'], ['file', 'Set file']], way, v => { way = v; byText.hidden = v !== 'text'; byFile.hidden = v !== 'file'; show(); }), byText, byFile, field('Name of the new set', name), places.length > 0 && field('Put it in', where), look, add)];
 }

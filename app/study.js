@@ -40,7 +40,7 @@ export function examsTogether(exams, names) {
   return together(exams).map(g => h('div', { className: 'exam' + (g.high ? ' high' : '') },
     h('p', {}, `${count(g.decks.length, 'exam')} ${g.from === g.to ? `on ${longDay(g.from)}` : `from ${longDay(g.from)} to ${longDay(g.to)}`}. Together: up to ${count(g.perDay, 'new card')} a day.`),
     h('p', { className: 'dim' }, g.decks.map(id => `${names.get(id)} ${exams.get(id).share}`).join(' · ')),
-    g.high && h('p', { className: 'warn' }, `That is unusually high. These decks' own limits add up to ${g.usual}. Expect more reviews than usual on the days after, too.`)));
+    g.high && h('p', { className: 'warn' }, `That is unusually high. These sets' own limits add up to ${g.usual}. Expect more reviews than usual on the days after, too.`)));
 }
 // How to answer: flip the card, or type. Remembered on this device.
 export async function wayPicker() {
@@ -51,7 +51,7 @@ export async function wayPicker() {
 export function examNote(deck, exam, cards, tell = true) {
   if (!deck.examDate) return null;
   const on = longDay(deck.examDate);
-  if (!exam) return h('p', { className: 'dim' }, deck.examDate < studyDay() ? `The exam was on ${on}. New cards follow the deck's own limit again.` : deck.examDate === studyDay() ? 'The exam is today.' : `Exam on ${on}. New cards are switched off, because this deck's limit is 0.`);
+  if (!exam) return h('p', { className: 'dim' }, deck.examDate < studyDay() ? `The exam was on ${on}. New cards follow the set's own limit again.` : deck.examDate === studyDay() ? 'The exam is today.' : `Exam on ${on}. New cards are switched off, because this set's limit is 0.`);
   const { days, left, perDay, limit, late, room } = exam;
   return h('div', { className: 'exam' }, h('p', {}, `Exam on ${on}, ${days === 1 ? 'tomorrow' : `in ${count(days, 'day')}`}.`),
     (cards > 0 || tell) && h('p', { className: 'dim' }, !cards ? 'No cards in it to study yet.' : !left ? 'Every card has been started.' : left <= room ? `${count(left, 'card')} not started yet. Today has room for ${left === 1 ? 'it' : 'all of them'}.` : `${count(left, 'card')} not started yet. Up to ${count(perDay, 'new card')} a day` + (perDay > limit ? `, raised from your limit of ${limit} so all can be started in time.` : ', your usual limit.')),
@@ -108,7 +108,7 @@ function draw(s) {
     if (s.done) auto(); if (!s.extra) S.local.del('reviewing').catch(e => console.error(e));
     s.kit = null; s.box.classList.remove('typing');
     s.box.replaceChildren(close, h('div', { className: 'one' }, h('h1', {}, s.extra ? 'Practice done' : s.done ? 'Done for today' : 'Nothing to review'),
-      h('p', {}, s.extra ? `You practiced ${count(s.done, 'card')}. When they come back has not changed.` : s.done ? `You reviewed ${count(s.done, 'card')}.` : 'Nothing is due here today.'), !s.extra && held(s), h('div', { className: 'row' }, button(s.extra ? 'Back' : from === '/' ? 'Back to Today' : 'Back to the deck', () => go(from), true))));
+      h('p', {}, s.extra ? `You practiced ${count(s.done, 'card')}. When they come back has not changed.` : s.done ? `You reviewed ${count(s.done, 'card')}.` : 'Nothing is due here today.'), !s.extra && held(s), h('div', { className: 'row' }, button(s.extra ? 'Back' : from === '/' ? 'Back to Today' : 'Back to ' + (s.names.get(s.ids)?.split(' › ').at(-1) || 'the library'), () => go(from), true))));
     return;
   }
   // A missed card comes back, so it counts once more: "1 of 3" becomes "2 of 4".

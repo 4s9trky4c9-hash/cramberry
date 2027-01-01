@@ -5,7 +5,7 @@ import { studyScreen, practiceScreen } from './study.js';
 import { progressScreen, areaScreen, cardScreen } from './progress.js';
 import { playScreen, matchScreen } from './play.js';
 import { todayScreen, mixScreen } from './mix.js';
-import { library, deckScreen, deckForm, toFinish } from './decks.js';
+import { library, deckScreen, deckForm, moveScreen, toFinish } from './decks.js';
 import { takeOver, setUp } from './install.js';
 import { trashScreen } from './trash.js';
 import { start as startSync, auto } from './sync.js';
@@ -14,7 +14,7 @@ import { addCards } from './add.js';
 import { importScreen } from './import.js';
 
 const SCREENS = {
-  '': todayScreen, mix: mixScreen, study: studyScreen, practice: practiceScreen, progress: progressScreen, area: areaScreen, card: cardScreen, play: playScreen, match: matchScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
+  '': todayScreen, mix: mixScreen, study: studyScreen, practice: practiceScreen, progress: progressScreen, area: areaScreen, card: cardScreen, play: playScreen, match: matchScreen, library, deck: deckScreen, 'area-new': bring => deckForm(null, { kind: 'area', bring }), 'folder-new': parent => deckForm(null, { kind: 'folder', parent }), 'deck-new': parent => deckForm(null, { parent }), 'deck-edit': id => deckForm(id), move: moveScreen, finish: toFinish, trash: () => trashScreen(render),
   quick: quickAdd, add: addCards, import: importScreen, item: editor, settings: () => settingsScreen(render)
 };
 const FULL = ['study', 'practice', 'match']; // these fill the screen
@@ -38,7 +38,7 @@ async function render() {
 function synced(out) {
   const name = address().split('/')[0], busy = leave.dirty?.() || document.querySelector('main details[open]') || $('toast').querySelector('button') || document.querySelector('input[type=range]:active');
   if (name === 'settings') refreshSync().catch(e => console.error(e));
-  else if (out?.received && !busy && ['', 'mix', 'library', 'deck', 'finish', 'trash', 'progress', 'area', 'card', 'play'].includes(name)) draw();
+  else if (out?.received && !busy && ['', 'mix', 'library', 'deck', 'move', 'finish', 'trash', 'progress', 'area', 'card', 'play'].includes(name)) draw();
 }
 const draw = () => render().catch(e => { console.error(e); toast(e.message || 'Something went wrong'); });
 function start() {

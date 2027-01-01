@@ -110,7 +110,7 @@ suite(__filename, async ({ browser, url, step }) => {
   await A.evaluate(() => S.remove('item', 'i4')); await B.evaluate(() => S.remove('deck', 'es'));
   await A.evaluate(() => S.save([{ type: 'item', ref: 'i6', set: { deck: 'es', layout: 'basic', fields: { front: { text: 'added elsewhere' } } } }])); await swap(A, B);
   assert.deepEqual([await has(A, 'i5'), await has(A, 'i6')], [false, false]); assert.equal((await trash(A)).find(t => t.type === 'deck').items, 2);
-  await fails(A, () => S.restore('item', 'i4'), 0, /deck was deleted too/); await fails(A, () => S.restore('item', 'i5'), 0, /not in the Trash/);
+  await fails(A, () => S.restore('item', 'i4'), 0, /set was deleted too/); await fails(A, () => S.restore('item', 'i5'), 0, /not in the Trash/);
   await A.evaluate(() => S.restore('item', 'i4', 'torts')); assert.equal((await A.evaluate(() => S.find('item', 'i4'))).deck, 'torts');
   await A.evaluate(() => S.restore('deck', 'es')); await swap(A, B); assert.deepEqual(await state(A), await state(B)); assert(await has(B, 'i5') && await has(B, 'i6'));
   step('a deleted deck takes its items along and brings them back, even one added elsewhere meanwhile');
@@ -137,7 +137,7 @@ suite(__filename, async ({ browser, url, step }) => {
   await fails(A, () => S.restore('item', 'c-low'), 0, /not in the Trash/); await A.evaluate(() => S.restore('deck', 'top')); await swap(A, B);
   for (const p of [A, B]) { assert.deepEqual(await shown(p), ['low,mid,top', 'c-low,c-mid,c-top']); assert.equal((await p.evaluate(() => S.find('deck', 'low'))).name, 'Food and drink'); assert.equal((await p.evaluate(() => S.history('review', 'c-low/forward'))).length, 1); }
   await A.evaluate(async () => { await S.remove('deck', 'low'); await S.remove('item', 'c-mid'); await S.remove('deck', 'top'); }); assert.deepEqual((await trash(A)).filter(t => t.type === 'deck').map(t => [t.record.id, t.items, t.decks]), [['top', 1, 1], ['low', 1, 0]]);
-  await fails(A, () => S.restore('item', 'c-mid'), 0, /deck was deleted too/); await A.evaluate(() => S.restore('deck', 'low')); assert.deepEqual(await shown(A), ['low', 'c-low']); await A.evaluate(async () => { await S.restore('deck', 'top'); await S.restore('item', 'c-mid'); await S.save([{ type: 'deck', ref: 'low', set: { parent: 'mid' } }]); }); await swap(A, B);
+  await fails(A, () => S.restore('item', 'c-mid'), 0, /set was deleted too/); await A.evaluate(() => S.restore('deck', 'low')); assert.deepEqual(await shown(A), ['low', 'c-low']); await A.evaluate(async () => { await S.restore('deck', 'top'); await S.restore('item', 'c-mid'); await S.save([{ type: 'deck', ref: 'low', set: { parent: 'mid' } }]); }); await swap(A, B);
   step('decks inside decks: 3,000 tangled sets of moves lose nothing; deleting one takes along all inside, and restoring brings back exactly that');
   await A.evaluate(() => S.save([{ type: 'deck', ref: 'top', set: { parent: 'low' } }])); await B.evaluate(() => S.save([{ type: 'deck', ref: 'mid', set: { parent: null } }, { type: 'deck', ref: 'top', set: { parent: 'mid' } }, { type: 'deck', ref: 'low', set: { parent: 'top' } }])); await swap(A, B);
   for (const p of [A, B]) assert.deepEqual(await shown(p), ['low,mid,top', 'c-low,c-mid,c-top']); assert.deepEqual(await state(A), await state(B)); step('two devices moving decks into each other: both show the same, with every card');

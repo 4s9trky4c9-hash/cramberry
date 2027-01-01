@@ -48,7 +48,7 @@ suite(__filename, async ({ browser, url, extra, types, step }) => {
   // A device where the test page is already installed and holds its sample card
   const e = await browser.device({ width: 390, height: 844 }); p = await e.tab(); await p.goto(test); await until(p, () => navigator.serviceWorker.controller);
   await p.evaluate(async () => { const S = await import('./store.js'); await S.addEvent('review', { cardId: 'sample-card', grade: 3 }); }); const before = await p.evaluate(async () => (await import('./store.js')).events()), kept = await cached(p);
-  await p.goto(app); await ready(p); await see(p, 'Make a deck to begin'); assert.equal(await p.evaluate(() => sessionStorage.length), 0);
+  await p.goto(app); await ready(p); await see(p, 'Make a study area to begin'); assert.equal(await p.evaluate(() => sessionStorage.length), 0);
   await p.goto(app); await ready(p); step('opening the app where the test page is installed: the app takes over by itself');
   await p.evaluate(async () => { const S = await import('./store.js'); await S.save([{ type: 'deck', ref: 'd', set: { name: 'Real deck' } }]); });
   down = true; await e.restart(); p = await e.tab(); await p.goto(app); await ready(p); await p.evaluate(() => { location.hash = '#/library'; }); await see(p, 'Real deck');
@@ -62,6 +62,6 @@ suite(__filename, async ({ browser, url, extra, types, step }) => {
   // First visit cut off halfway
   const f = await browser.device(); down = false; p = await f.tab(); await p.goto(test); await until(p, () => navigator.serviceWorker.controller);
   fs.renameSync(path.join(site, 'app/icons/icon-512.png'), path.join(site, 'gone.png')); await p.goto(app); await see(p, 'could not open'); fs.renameSync(path.join(site, 'gone.png'), path.join(site, 'app/icons/icon-512.png'));
-  await p.goto(app); await ready(p); await see(p, 'Make a deck to begin'); step('if taking over fails, it says so, and works on the next try'); await f.close();
+  await p.goto(app); await ready(p); await see(p, 'Make a study area to begin'); step('if taking over fails, it says so, and works on the next try'); await f.close();
   fs.rmSync(site, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });

@@ -28,7 +28,8 @@ const layoutField = shape({ id, name: str(200) }, ['id', 'name']);
 const layoutCard = shape({ id, name: str(200), front: list(id, 100), back: list(id, 100) }, ['id', 'front', 'back']);
 
 const KEYS = {
-  deck: { name: str(200), parent: maybe(id), subject: str(200), examDate: maybe(isDay), newPerDay: maybe(whole(0, 9999)), oneBlankADay: flag, mixOut: flag, deleted: flag },
+  deck: { name: str(200), parent: maybe(id), kind: str(30), // kind: see places.js
+    subject: str(200), examDate: maybe(isDay), newPerDay: maybe(whole(0, 9999)), oneBlankADay: flag, mixOut: flag, deleted: flag },
   layout: { name: str(200), deck: id, deleted: flag,
     fields: v => list(layoutField, 100)(v) && unique(v, f => f.id),
     cards: v => list(layoutCard, 100)(v) && unique(v, c => c.id) },

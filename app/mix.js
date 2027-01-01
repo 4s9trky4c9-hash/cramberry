@@ -61,7 +61,7 @@ export async function todayScreen() {
   const late = unsynced && h('p', { className: 'exam high warn' }, unsynced);
   const box = await living(async redraw => {
     const all = await load(), { t, decks, areas } = all;
-    if (!areas.length) return [h('div', { className: 'one' }, head, late, !decks.length ? h('section', {}, h('p', {}, 'Make a deck to begin.'), button('New deck', () => go('/deck-new'), true)) : h('section', {}, h('p', {}, 'No cards to study yet.'), button('Add a card', () => go('/quick'), true)), finishTile(unfinishedCount(t.items, t.layouts)))];
+    if (!areas.length) return [h('div', { className: 'one' }, head, late, !decks.length ? h('section', {}, h('p', {}, 'Make a study area to begin, for example "Spanish".'), button('New study area', () => go('/area-new'), true)) : h('section', {}, h('p', {}, 'No cards to study yet.'), button('Add a card', () => go('/quick'), true)), finishTile(unfinishedCount(t.items, t.layouts)))];
 
     // ---- The jar: one layer for each area, as high as its share ----
     const layers = areas.map(a => h('div', { className: 'layer ' + a.look.colour })), jar = h('div', { className: 'jar', role: 'img' }, h('div', { className: 'lid', 'aria-hidden': 'true' }), h('div', { className: 'glass', 'aria-hidden': 'true' }, layers));

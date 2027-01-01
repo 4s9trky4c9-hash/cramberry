@@ -1,18 +1,26 @@
-// The library, one deck, the deck form, and the list of cards to finish.
+// The library, one area, folder or set (all stored as decks), their form, "Move to", and the list of cards to finish.
 import * as S from './store.js';
 import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
 import { today, held, examNote, wayPicker } from './study.js';
 import { PRESETS, USUAL_LIMIT, REVIEW_DAYS } from './plan.js';
 import { studyDay } from './format.js';
 import { inOrder, ups, within } from './tree.js';
-import { svg } from './look.js';
+import { svg, looks, sticker } from './look.js';
+import { FOLDER, NAMES, kindsOf, placesFor, mark } from './places.js';
 import { importLink } from './import.js';
 import { memoryOf, lasting, stageOf } from './stats.js';
-import { h, toast, button, section, count, field, go, leave } from './ui.js';
+import { h, act, toast, button, section, count, field, go, leave } from './ui.js';
 
 // A deck's own name comes first in a list to choose from, because a phone cuts off the end.
 export const choice = d => h('option', { value: d.id }, d.up ? `${d.name || ''} (in ${d.path.slice(0, -(d.name || '').length - 3)})` : d.name);
 export const allDecks = async () => inOrder(await S.all('deck'));
+// With what each one is: deck id -> 'area', 'folder' or 'set'.
+export async function allPlaces() { const [decks, items] = await Promise.all([allDecks(), S.all('item')]); return { decks, items, kinds: kindsOf(decks, items) }; }
+// The ones a card can go in.
+export const allSets = async () => { const { decks, kinds } = await allPlaces(); return decks.filter(d => kinds.get(d.id) === 'set'); };
+// What is in several decks: "1 folder and 2 sets".
+const join = all => all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all.at(-1) : all.join('');
+const kindCount = (ids, kinds) => { const n = k => ids.filter(id => (kinds.get(id) === 'set') === (k === 'set')).length; return [n('folder') && count(n('folder'), 'folder'), n('set') && count(n('set'), 'set')].filter(Boolean); };
 // pairs: [deck id, number]. Adds them up for each deck, with everything inside it.
 export function totals(decks, pairs) {
   const own = new Map(), sum = new Map(); for (const [id, n] of pairs) own.set(id, (own.get(id) || 0) + n);
@@ -24,39 +32,43 @@ export const summary = item => {
   return (first.parts ? first.parts.map(p => p.text).join('') : first.text || '').trim() || (first.image ? '(picture)' : '(no text)');
 };
 export const layoutOf = (item, layouts) => BUILT_IN[item.layout] || layouts.get(item.layout);
-// What a deleted deck took with it: "1 deck, 6 cards and 1 to finish", or '' for nothing.
-export function holds(decks, items, layouts) {
-  const cards = items.reduce((n, i) => n + cardsOf(i, layoutOf(i, layouts)).length, 0), open = unfinishedCount(items, layouts), all = [decks && count(decks, 'deck'), cards && count(cards, 'card'), open && `${open} to finish`].filter(Boolean);
-  return all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all.at(-1) : all.join('');
+// What a deleted deck took with it: "1 set, 6 cards and 1 to finish", or '' for nothing. ids: the decks inside it.
+export function holds(ids, kinds, items, layouts) {
+  const cards = items.reduce((n, i) => n + cardsOf(i, layoutOf(i, layouts)).length, 0), open = unfinishedCount(items, layouts);
+  return join([...kindCount(ids, kinds), cards && count(cards, 'card'), open && `${open} to finish`].filter(Boolean));
 }
 export const back = (to, label) => h('a', { className: 'back', href: '#' + to }, '‹ ' + label);
 
-export const deckTile = (d, note) => h('a', { className: 'tile', href: '#/deck/' + d.id }, h('span', {}, d.name), h('span', { className: 'dim' }, note)); // one deck in a list
 export const unfinishedCount = (items, layouts) => items.filter(i => isUnfinished(i, layoutOf(i, layouts))).length;
 export const finishTile = n => n > 0 && h('a', { className: 'tile dashed', href: '#/finish' }, `To finish: ${count(n, 'card')}`, h('span', { 'aria-hidden': 'true' }, '›'));
 
-// Which decks are open in the library is remembered on this device.
+// A deck's berry ripens as on the progress page. Pale: nothing in it has been studied yet. logs: the reviews of its cards.
+function berryOf(logs, day) {
+  logs = logs.filter(l => l?.length); const lasts = lasting(logs.map(memoryOf), day), stage = lasts == null ? 'bud' : stageOf(lasts)[3];
+  return h('img', { src: `icons/berry${stage === 'ripe' ? '' : '-' + stage}.svg`, alt: '', className: 'berry' + (lasts == null ? ' pale' : '') });
+}
+// For each deck, with everything in it: how many cards, how many for today, and its berry. t: from today().
+function sums(decks, items, layouts, t) {
+  const logs = new Map(), cards = []; for (const i of items) for (const c of cardsOf(i, layoutOf(i, layouts))) { cards.push([i.deck, 1]); logs.set(i.deck, [...(logs.get(i.deck) || []), t.progress.get(c.id)]); }
+  const n = totals(decks, cards), due = totals(decks, t.queue.map(c => [c.item.deck, 1])), up = ups(decks);
+  return { n: id => n.get(id) || 0, due: id => due.get(id) || 0, berry: id => berryOf([...within(up, [id])].flatMap(d => logs.get(d) || []), t.day),
+    note: id => count(n.get(id) || 0, 'card') + (due.get(id) ? ` · ${due.get(id)} due today` : '') };
+}
+
 export async function library() {
-  const [decks, items, layouts, trash, opened] = await Promise.all([allDecks(), S.all('item'), S.layouts(), S.trash(), S.local.get('opened')]), open = new Set(opened);
-  const n = totals(decks, items.map(i => [i.deck, cardsOf(i, layoutOf(i, layouts)).length])), tops = decks.filter(d => !d.up);
-  const branch = d => {
-    const tile = deckTile(d, count(n.get(d.id) || 0, 'card')), kids = decks.filter(k => k.up === d.id);
-    if (!kids.length) return tile;
-    const inside = h('div', { className: 'inside', hidden: !open.has(d.id) }, kids.map(branch));
-    const toggle = h('button', { type: 'button', className: 'fold', 'aria-expanded': String(open.has(d.id)), 'aria-label': `Decks in ${d.name}`, onclick: () => {
-      if (!open.delete(d.id)) open.add(d.id);
-      inside.hidden = !open.has(d.id); toggle.setAttribute('aria-expanded', String(open.has(d.id))); S.local.set('opened', [...open]);
-    } }, h('span', { 'aria-hidden': 'true' }, '›'));
-    return [h('div', { className: 'branch' }, tile, toggle), inside];
-  };
-  const subjects = [...new Set(tops.map(d => d.subject || ''))].sort((a, b) => !a - !b || a.localeCompare(b));
-  return [h('div', { className: 'one' }, h('div', { className: 'head' }, h('h1', {}, 'Library'), button('New deck', () => go('/deck-new'), !decks.length)),
-    !decks.length && section('', h('p', {}, 'No decks yet. Make one for each thing you study, for example "Spanish". A deck can hold cards and more decks.')),
-    finishTile(unfinishedCount(items, layouts)),
-    subjects.map(s => [subjects.length > 1 || s ? h('h2', { className: 'dim' }, s || 'No subject') : null, tops.filter(d => (d.subject || '') === s).map(branch)]),
-    importLink(),
+  const [{ decks, items, kinds }, layouts, trash] = await Promise.all([allPlaces(), S.layouts(), S.trash()]), tops = decks.filter(d => !d.up), look = looks(tops);
+  const sum = sums(decks, items, layouts, await today(tops.map(d => d.id))), areas = tops.filter(d => kinds.get(d.id) === 'area'), loose = tops.filter(d => kinds.get(d.id) === 'set');
+  const tile = d => h('a', { className: 'areatile ' + look.get(d.id).colour, href: '#/deck/' + d.id }, sticker(look.get(d.id)), h('span', { className: 'words' }, h('strong', { className: 'clip' }, d.name), h('span', {}, sum.note(d.id))), sum.berry(d.id));
+  const subjects = [...new Set(areas.map(d => d.subject || ''))].sort((a, b) => !a - !b || a.localeCompare(b));
+  return [h('div', { className: 'shelf' }, h('div', { className: 'head' }, h('h1', {}, 'Library'), button('New study area', () => go('/area-new'), !decks.length)),
+    !decks.length && section('', h('p', {}, 'Nothing here yet. Make a study area for each thing you study, for example "Spanish". It holds your sets of cards, and folders to sort them.')),
+    subjects.map(s => [subjects.length > 1 || s ? h('h2', { className: 'dim' }, s || 'No subject') : null, h('div', { className: 'areas' }, areas.filter(d => (d.subject || '') === s).map(tile))]),
+    loose.length > 0 && h('section', { className: 'group loose' }, h('h2', {}, 'Not in an area yet'), h('ul', { className: 'joined' }, loose.map(d => h('li', { className: 'withmove' }, placeRow(d, sum), button('Move to', () => go('/move/' + d.id)))))),
+    finishTile(unfinishedCount(items, layouts)), importLink(),
     trash.length > 0 && h('a', { className: 'tile dashed', href: '#/trash' }, `Trash: ${count(trash.length, 'item')}`, h('span', { 'aria-hidden': 'true' }, '›')))];
 }
+// One folder or set in a list.
+const placeRow = (d, sum) => h('a', { href: '#/deck/' + d.id }, sum.berry(d.id), h('span', { className: 'words' }, h('strong', { className: 'clip' }, d.name), h('span', { className: 'dim' }, sum.note(d.id))), line('M9 5l7 7-7 7'));
 
 const line = d => svg('svg', { viewBox: '0 0 24 24', class: 'line', 'aria-hidden': 'true' }, svg('path', { d }));
 // What a card answers, for the second line of a list. A passage has none: its answers are in the first line.
@@ -76,26 +88,40 @@ function list(items, layouts, decks, row) {
   };
   add(); return [box, more];
 }
+// An area, a folder or a set.
 export async function deckScreen(id) {
-  const [decks, every, layouts, t] = await Promise.all([allDecks(), S.all('item'), S.layouts(), today([id])]), deck = decks.find(d => d.id === id);
-  if (!deck) return [h('div', { className: 'one' }, back('/library', 'Library'), h('p', {}, 'That deck is not here. It may have been deleted.'))];
-  const items = every.filter(i => i.deck === id), kids = decks.filter(d => d.up === id), n = totals(decks, every.map(i => [i.deck, cardsOf(i, layoutOf(i, layouts)).length])), up = decks.find(d => d.id === deck.up), due = t.queue.length;
-  const total = n.get(id) || 0, inner = within(ups(decks), [id]).size - 1, part = (title, size, ...rest) => h('section', { className: 'group' }, h('h2', {}, title, ' ', h('span', { className: 'dim' }, size.toLocaleString())), ...rest);
-  // A deck's berry ripens as on the progress page. Pale: nothing in it has been studied yet.
-  const berry = d => {
-    const mine = within(ups(decks), [d.id]), logs = every.filter(i => mine.has(i.deck)).flatMap(i => cardsOf(i, layoutOf(i, layouts)).map(c => t.progress.get(c.id))).filter(l => l?.length), lasts = lasting(logs.map(memoryOf), t.day), stage = lasts == null ? 'bud' : stageOf(lasts)[3];
-    return h('img', { src: `icons/berry${stage === 'ripe' ? '' : '-' + stage}.svg`, alt: '', className: 'berry' + (lasts == null ? ' pale' : '') });
-  };
+  const [{ decks, items: every, kinds }, layouts, t] = await Promise.all([allPlaces(), S.layouts(), today([id])]), deck = decks.find(d => d.id === id);
+  if (!deck) return [h('div', { className: 'one' }, back('/library', 'Library'), h('p', {}, 'That is not here. It may have been deleted.'))];
+  const kind = kinds.get(id), items = every.filter(i => i.deck === id), kids = decks.filter(d => d.up === id), up = decks.find(d => d.id === deck.up), due = t.queue.length, sum = sums(decks, every, layouts, t);
+  const total = sum.n(id), inner = [...within(ups(decks), [id])].filter(d => d !== id), part = (title, list) => { const mine = kids.filter(d => (kinds.get(d.id) === 'set') === (title === 'Sets')); return mine.length > 0 && group(title, mine.length, h('ul', { className: 'joined' }, mine.map(d => h('li', {}, placeRow(d, sum))))); };
+  const group = (title, size, ...rest) => h('section', { className: 'group' }, h('h2', {}, title, ' ', h('span', { className: 'dim' }, size.toLocaleString())), ...rest);
   return [h('div', { className: 'deck' },
     h('header', {}, h('a', { className: 'round', href: up ? '#/deck/' + up.id : '#/library', 'aria-label': 'Back to ' + (up ? up.name : 'Library') }, line('M15 4l-8 8 8 8')),
-      h('div', {}, h('h1', {}, deck.name), h('p', { className: 'dim' }, up && up.path + ' · ', count(total, 'card'), inner > 0 && ` in ${count(inner, 'deck')}`)),
-      h('button', { type: 'button', className: 'round', 'aria-label': 'Edit deck', onclick: () => go('/deck-edit/' + id) }, line('M4 20l1-5L16 4l4 4L9 19z'))),
+      h('div', {}, h('h1', {}, deck.name), h('p', { className: 'dim' }, up && up.path + ' · ', count(total, 'card'), inner.length > 0 && ` in ${join(kindCount(inner, kinds))}`)),
+      h('button', { type: 'button', className: 'round', 'aria-label': 'Edit ' + NAMES[kind][0], onclick: () => go('/deck-edit/' + id) }, line('M4 20l1-5L16 4l4 4L9 19z'))),
     h('div', { className: 'do' }, due > 0 && [button(`Review ${count(due, 'card')}`, () => go('/study/' + id), true), await wayPicker()], !due && total > 0 && h('p', { className: 'dim' }, 'Nothing to review right now.'),
-      held(t), examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0), items.length > 0 || kids.length > 0),
-      h('div', { className: 'two' }, button([line('M12 5v14M5 12h14'), 'Add cards'], () => go('/add/' + id), !due && !total), button([line('M3 6h7l2 3h9v10H3z'), 'New deck'], () => go('/deck-new/' + id)))),
-    h('div', { className: 'in' }, kids.length > 0 && part('Decks inside', kids.length, h('ul', { className: 'joined' }, kids.map(d => h('li', {}, h('a', { href: '#/deck/' + d.id }, berry(d), h('strong', {}, d.name), h('span', { className: 'dim' }, count(n.get(d.id) || 0, 'card')), line('M9 5l7 7-7 7')))))),
-      items.length > 0 && part('Cards', items.length, list(items, layouts, null, (i, k) => h('a', { href: '#/item/' + i.id }, h('span', { className: 'words' }, h('strong', { className: 'clip' }, summary(i)), h('span', { className: k ? 'dim clip' : 'warn' }, k ? answer(i) || count(k, 'card') : 'To finish')), line('M9 5l7 7-7 7')))),
-      !items.length && !kids.length && h('p', { className: 'dim' }, 'No cards in this deck yet.')))];
+      held(t), (kind === 'set' || items.length > 0) && examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0), items.length > 0 || kids.length > 0),
+      kind === 'set' ? h('div', { className: 'two single' }, button([line('M12 5v14M5 12h14'), 'Add cards'], () => go('/add/' + id), !due && !total))
+        : [h('div', { className: 'two' }, button([line('M12 5v14M5 12h14'), 'New set'], () => go('/deck-new/' + id), !due && !total), button([line('M3 6h7l2 3h9v10H3z'), 'New folder'], () => go('/folder-new/' + id))), importLink(id)]),
+    h('div', { className: 'in' }, part('Folders'), part('Sets'),
+      items.length > 0 && group('Cards', items.length, list(items, layouts, null, (i, k) => h('a', { href: '#/item/' + i.id }, h('span', { className: 'words' }, h('strong', { className: 'clip' }, summary(i)), h('span', { className: k ? 'dim clip' : 'warn' }, k ? answer(i) || count(k, 'card') : 'To finish')), line('M9 5l7 7-7 7')))),
+      !items.length && !kids.length && h('p', { className: 'dim' }, kind === 'set' ? 'No cards in this set yet.' : `Nothing in this ${NAMES[kind][0]} yet. Make a set for your cards, or a folder to sort your sets.`)))];
+}
+
+// ---- Move to ----
+// Only "parent" changes, so cards, reviews, limits and exam dates stay as they are.
+export async function moveScreen(id) {
+  const { decks, kinds } = await allPlaces(), deck = decks.find(d => d.id === id); if (!deck) return deckScreen(id);
+  const kind = kinds.get(id), look = looks(decks.filter(d => !d.up)), up = ups(decks), top = d => { while (up.get(d)) d = up.get(d); return d; }, list = placesFor(id, decks, kinds), name = d => decks.find(x => x.id === d)?.name;
+  const move = async to => {
+    await S.save([{ type: 'deck', ref: id, set: { parent: to } }, ...mark([to, deck.up, kind !== 'set' && id], decks, kinds)]); go('/deck/' + id);
+    toast(to ? `Moved to "${name(to)}".` : kind === 'set' ? 'Taken out of its area.' : 'It is a study area now.', async () => { await S.save([{ type: 'deck', ref: id, set: { parent: deck.up } }]); leave.fresh = true; go('/deck/' + id); toast('Moved back.'); });
+  };
+  const row = d => h('li', {}, h('button', { type: 'button', disabled: d.id === deck.up, onclick: act(() => move(d.id)) }, sticker(look.get(top(d.id))), h('span', { className: 'words' }, h('strong', { className: 'clip' }, d.name), h('span', { className: 'dim' }, (d.up ? 'In ' + d.path.slice(0, -(d.name || '').length - 3) : 'Study area') + (d.id === deck.up ? ' · it is here now' : '')))));
+  return [h('div', { className: 'one move' }, back('/deck/' + id, deck.name), h('h1', {}, `Move "${deck.name}"`), h('p', { className: 'dim' }, 'Its cards, reviews, daily limits and exam dates stay the same.' + (kind === 'area' ? ' Inside another area it becomes a folder.' : '')),
+    list.length > 0 ? h('ul', { className: 'joined' }, list.map(row)) : h('p', {}, 'There is no other place for it yet.'),
+    kind !== 'area' && h('button', { type: 'button', className: 'tile dashed', onclick: () => go('/area-new/' + id) }, 'Into a new study area', h('span', { 'aria-hidden': 'true' }, '+')),
+    deck.up && h('button', { type: 'button', className: 'tile dashed', onclick: act(() => move(null)) }, kind === 'set' ? 'Take it out of its area' : 'Make it a study area', h('span', { 'aria-hidden': 'true' }, '↑')))];
 }
 export async function toFinish() {
   const [items, layouts, decks] = await Promise.all([S.all('item'), S.layouts(), allDecks()]);
@@ -113,51 +139,52 @@ export function readLimit(box) {
   return n;
 }
 
-// parent: for a new deck, the one it starts in.
-export async function deckForm(id, parent) {
-  const decks = await allDecks(), outer = decks.find(d => d.id === parent), deck = id ? decks.find(d => d.id === id) : { up: outer?.id, newPerDay: outer?.newPerDay };
-  if (!deck) return deckScreen(id);
-  // A deck cannot go inside itself or a deck it holds.
-  const mine = id ? within(ups(decks), [id]) : new Set(), place = h('select', {}, h('option', { value: '' }, 'Top of the library'), decks.filter(d => !mine.has(d.id)).map(choice)); place.value = deck.up || '';
-  const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200, list: null, placeholder: 'For example Languages' });
+// id: the one to change, or null for a new one of this kind. parent: where a new one goes. bring: a deck that goes into a new area.
+export async function deckForm(id, { kind = 'set', parent, bring } = {}) {
+  const { decks, kinds } = await allPlaces(), outer = kind !== 'area' && decks.find(d => d.id === parent && kinds.get(d.id) !== 'set'), deck = id ? decks.find(d => d.id === id) : { up: outer?.id }, first = decks.find(d => d.id === bring);
+  if (!deck || (!id && kind === 'folder' && !outer)) return id ? deckScreen(id) : library();
+  if (id) kind = kinds.get(id);
+  const [label, Label] = NAMES[kind], cards = id ? (await S.all('item')).some(i => i.deck === id) : false, rules = kind === 'set' || cards; // a limit and an exam date belong to cards
+  const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200 }), subjects = [...new Set(decks.map(d => d.subject).filter(Boolean))], grouped = !deck.up && subjects.length > 0 && kind === 'area';
   subject.setAttribute('list', 'subjects');
   const apart = h('input', { type: 'checkbox', checked: deck.oneBlankADay !== false });
   const limit = limitBox(deck.newPerDay ?? USUAL_LIMIT), exam = h('input', { type: 'date', value: deck.examDate || '', max: '2099-12-31' });
   // The presets only fill in the number. The one that matches it is shown as chosen.
   const presets = h('div', { className: 'pills', role: 'group', 'aria-label': 'Suggested limits' }, PRESETS.map(([label, n]) => h('button', { type: 'button', value: n, onclick: () => { limit.value = n; match(); } }, `${label}: ${n}`)));
   const match = () => { for (const b of presets.children) b.setAttribute('aria-pressed', String(b.value === limit.value)); }; limit.oninput = match; match();
-  const now = () => [name.value, place.value, subject.value, apart.checked, limit.value, exam.value, limit.validity.badInput, exam.validity.badInput].join('\n'), start = now(), wasApart = apart.checked; leave.dirty = () => now() !== start;
+  const now = () => [name.value, subject.value, apart.checked, limit.value, exam.value, limit.validity.badInput, exam.validity.badInput].join('\n'), start = now(), wasApart = apart.checked; leave.dirty = () => now() !== start;
   const save = async () => {
     const set = {}, n = name.value.trim(), s = subject.value.trim();
-    if (!n) throw new Error('Give the deck a name');
+    if (!n) throw new Error(`Give the ${label} a name`);
     if (!id || n !== deck.name) set.name = n;
-    if (!place.value && s !== (deck.subject || '')) set.subject = s;
-    if (place.value !== (id && deck.up || '')) set.parent = place.value || null;
-    if (apart.checked !== wasApart) set.oneBlankADay = apart.checked;
-    const most = readLimit(limit); if (!id || most !== (deck.newPerDay ?? USUAL_LIMIT)) set.newPerDay = most;
-    if (exam.validity.badInput) throw new Error('Finish the exam date, or clear it');
-    if (exam.value !== (deck.examDate || '')) {
-      if (exam.value && (exam.value <= studyDay() || exam.value > exam.max)) throw new Error('Choose an exam date after today');
-      set.examDate = exam.value || null;
+    if (!id) { if (kind !== 'set') set.kind = FOLDER; if (outer) set.parent = outer.id; }
+    if (grouped && s !== (deck.subject || '')) set.subject = s;
+    if (rules) {
+      if (apart.checked !== wasApart) set.oneBlankADay = apart.checked;
+      const most = readLimit(limit); if (!id || most !== (deck.newPerDay ?? USUAL_LIMIT)) set.newPerDay = most;
+      if (exam.validity.badInput) throw new Error('Finish the exam date, or clear it');
+      if (exam.value !== (deck.examDate || '')) {
+        if (exam.value && (exam.value <= studyDay() || exam.value > exam.max)) throw new Error('Choose an exam date after today');
+        set.examDate = exam.value || null;
+      }
     }
-    const ref = id || newId();
-    if (Object.keys(set).length) await S.save([{ type: 'deck', ref, set }]);
+    const ref = id || newId(), list = Object.keys(set).length ? [{ type: 'deck', ref, set }] : [];
+    if (!id) list.push(...mark([outer?.id, first?.up], decks, kinds)); if (first) list.push({ type: 'deck', ref: first.id, set: { parent: ref } });
+    if (list.length) await S.save(list);
     leave.dirty = null; go('/deck/' + ref);
   };
-  // Only decks at the top are grouped by subject.
-  const about = field('Subject (optional)', subject), showSubject = () => { about.hidden = !!place.value; }; place.onchange = showSubject; showSubject();
-  const form = h('form', { onsubmit: e => { e.preventDefault(); ok.click(); } }, field('Name', name), decks.length > mine.size && field('Inside', place), about,
-    h('datalist', { id: 'subjects' }, [...new Set(decks.map(d => d.subject).filter(Boolean))].map(s => h('option', { value: s }))),
-    field('New cards a day', limit), presets, decks.length > 0 && h('p', { className: 'dim' }, 'This number and the exam date are for cards directly in this deck. Decks inside it have their own.'),
-    field('Exam date (optional)', exam),
-    h('p', { className: 'dim' }, `With a date, new cards speed up if needed, so that all are started ${REVIEW_DAYS} days before the exam. Cards added later still start before it. Every card also gets a last look in the week before the exam, so expect more reviews then.`),
-    h('label', { className: 'tick' }, apart, 'One blank per passage a day'),
-    h('p', { className: 'dim' }, 'On: a passage takes a day for each blank, so no blank gives away another. Off: all its blanks can come up on the same day, within the daily limit. Close to an exam, a passage gets more blanks a day if it would run out of days.'));
-  const ok = button('Save deck', save, true);
-  return [h('div', { className: 'one' }, back(id || outer ? '/deck/' + (id || outer.id) : '/library', id ? deck.name : outer?.name || 'Library'), h('h1', {}, id ? 'Edit deck' : 'New deck'), section('', form,
-    h('div', { className: 'row' }, ok, id && button('Delete deck', async () => {
-      const [every, layouts] = await Promise.all([S.all('item'), S.layouts()]), has = holds(mine.size - 1, every.filter(i => mine.has(i.deck)), layouts);
+  const form = h('form', { onsubmit: e => { e.preventDefault(); ok.click(); } }, field('Name', name), grouped && [field('Subject (optional)', subject), h('datalist', { id: 'subjects' }, subjects.map(s => h('option', { value: s })))],
+    rules && [field('New cards a day', limit), presets, kind !== 'set' && h('p', { className: 'dim' }, `This number and the exam date are for cards directly in this ${label}. Sets inside it have their own.`),
+      field('Exam date (optional)', exam),
+      h('p', { className: 'dim' }, `With a date, new cards speed up if needed, so that all are started ${REVIEW_DAYS} days before the exam. Cards added later still start before it. Every card also gets a last look in the week before the exam, so expect more reviews then.`),
+      h('label', { className: 'tick' }, apart, 'One blank per passage a day'),
+      h('p', { className: 'dim' }, 'On: a passage takes a day for each blank, so no blank gives away another. Off: all its blanks can come up on the same day, within the daily limit. Close to an exam, a passage gets more blanks a day if it would run out of days.')]);
+  const ok = button('Save', save, true), home = decks.find(d => d.id === deck.up), from = id || outer?.id || first?.id;
+  return [h('div', { className: 'one' }, back(from ? '/deck/' + from : '/library', id ? deck.name : outer?.name || first?.name || 'Library'), h('h1', {}, (id ? 'Edit ' : 'New ') + label), first && h('p', {}, `"${first.name}" moves into it, with everything in it.`),
+    id && h('div', { className: 'where' }, h('p', {}, h('span', { className: 'dim' }, home ? 'In ' : ''), home ? home.path : kind === 'set' ? 'Not in an area yet' : 'At the top of the library'), button('Move to', () => go('/move/' + id))), section('', form,
+    h('div', { className: 'row' }, ok, id && button('Delete ' + label, async () => {
+      const [every, layouts] = await Promise.all([S.all('item'), S.layouts()]), mine = within(ups(decks), [id]), has = holds([...mine].filter(d => d !== id), kinds, every.filter(i => mine.has(i.deck)), layouts);
       await S.remove('deck', id); leave.dirty = null; go(deck.up ? '/deck/' + deck.up : '/library');
-      toast(has ? `Deck deleted, with ${has}.` : 'Deck deleted.', async () => { await S.restore('deck', id); go('/deck/' + id); });
+      toast(has ? `${Label} deleted, with ${has}.` : `${Label} deleted.`, async () => { await S.restore('deck', id); go('/deck/' + id); });
     }))))];
 }
