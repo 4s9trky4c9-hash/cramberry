@@ -2,17 +2,19 @@
 import * as S from './store.js';
 import { studyDay } from './format.js';
 import { BUILT_IN } from './cards.js';
+import { ups, within } from './tree.js';
 import { plan, minutes, rulesFor, together } from './plan.js';
 import { check, answerTo } from './typing.js';
 import { auto, warning } from './sync.js';
 import { GRADES, waits } from './schedule.js';
 import { $, h, act, button, section, count, pills, go } from './ui.js';
-import { allDecks, deckTile, finishTile, unfinishedCount } from './decks.js';
+import { allDecks, deckTile, totals, finishTile, unfinishedCount } from './decks.js';
 
+// only: ids of decks to study, with everything inside them.
 export async function today(only = null) {
   const [items, layouts, progress, cards, decks] = await Promise.all([S.all('item'), S.layouts(), S.progress(), S.all('card'), S.all('deck')]);
   const day = studyDay(), rules = new Map(decks.map(d => [d.id, rulesFor(d)])), paused = new Map(cards.filter(c => c.paused).map(c => [c.id, c.paused]));
-  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && new Set(only) }), day, items, layouts, progress };
+  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && within(ups(decks), only) }), day, items, layouts, progress };
 }
 // Says why cards are being held back, so nothing seems to be missing.
 export function held({ capped, related }) {
@@ -46,7 +48,7 @@ export function examNote(deck, exam) {
 
 export async function todayScreen() {
   const [decks, t, way, unsynced] = await Promise.all([allDecks(), today(), wayPicker(), warning()]), n = t.queue.length, grouped = new Set(together(t.exams).flatMap(g => g.decks));
-  const here = new Map(); for (const c of t.queue) here.set(c.item.deck, (here.get(c.item.deck) || 0) + 1);
+  const tops = decks.filter(d => !d.up), here = totals(decks, t.queue.map(c => [c.item.deck, 1]));
   const figure = (n, label) => h('div', {}, h('strong', {}, n), h('span', { className: 'dim' }, label));
   const chosen = new Set(), some = button('Review these', () => go('/study/' + [...chosen].join('+')), true); some.disabled = true;
   return [h('div', { className: 'one' },
@@ -55,14 +57,14 @@ export async function todayScreen() {
     !decks.length ? section('', h('p', {}, 'Make a deck to begin.'), button('New deck', () => go('/deck-new'), true))
       : section('', n ? [h('div', { className: 'figures' }, figure(t.due.toLocaleString(), 'due'), figure(t.fresh.toLocaleString(), 'new'), figure('~' + minutes(t.progress, n), 'minutes')),
         button('Start review', () => go('/study'), true), way, h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.'),
-        decks.filter(d => !grouped.has(d.id) && t.exams.get(d.id)?.left && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.name}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
+        decks.filter(d => !grouped.has(d.id) && t.exams.get(d.id)?.left && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.path}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
         : h('p', {}, t.progress.size ? 'Nothing left to review today.' : 'No cards to study yet.'), held(t)),
-    examsTogether(t.exams, new Map(decks.map(d => [d.id, d.name]))),
+    examsTogether(t.exams, new Map(decks.map(d => [d.id, d.path]))),
     decks.length > 1 && n > 0 && h('details', {}, h('summary', {}, 'Mix only some decks'), h('div', { className: 'pills', role: 'group', 'aria-label': 'Decks to mix' }, decks.map(d => h('button', { type: 'button', 'aria-pressed': 'false', onclick: e => {
       if (!chosen.delete(d.id)) chosen.add(d.id); e.currentTarget.setAttribute('aria-pressed', String(chosen.has(d.id))); some.disabled = !chosen.size;
-    } }, d.name))), some),
+    } }, d.path))), decks.some(d => d.up) && h('p', { className: 'dim' }, 'A deck brings along the decks inside it.'), some),
     finishTile(unfinishedCount(t.items, t.layouts)),
-    decks.length > 0 && h('h2', { className: 'dim' }, 'Decks'), decks.map(d => deckTile(d, here.get(d.id) ? `${here.get(d.id)} today` : '')))];
+    decks.length > 0 && h('h2', { className: 'dim' }, 'Decks'), tops.map(d => deckTile(d, here.get(d.id) ? `${here.get(d.id)} today` : '')))];
 }
 
 // ---- Flashcards ----
@@ -84,7 +86,7 @@ const extras = ({ item }) => {
 let session = null;
 export async function studyScreen(ids) {
   const only = ids ? ids.split('+') : null, [t, decks, way] = await Promise.all([today(only), allDecks(), S.local.get('way')]);
-  const s = session = { ...t, way, kit: null, names: new Map(decks.map(d => [d.id, d.name])), done: 0, open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids };
+  const s = session = { ...t, way, kit: null, names: new Map(decks.map(d => [d.id, d.path])), done: 0, open: false, busy: false, since: 0, box: h('div', { className: 'study' }), ids };
   draw(s); return [s.box];
 }
 const active = () => session && $('main').contains(session.box) ? session : null;

@@ -71,3 +71,7 @@ input[type=date] { -webkit-appearance: none; appearance: none; color-scheme: dar
 .check { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; display: grid; gap: 10px; } .check.right { border-color: var(--good); } .check.almost, .check.wrong { border-color: var(--warn); }
 .check.right strong { color: var(--good); } .check.almost strong, .check.wrong strong { color: var(--warn); } .check > div { display: flex; gap: 12px; align-items: baseline; } .check .dim { flex: none; width: 60px; }
 .typed { font-family: "Atkinson Hyperlegible", Inter, system-ui, sans-serif; font-size: 21px; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; } .typed u { color: var(--good); text-underline-offset: 4px; } .check > div:not(:last-child) .typed u { color: var(--warn); }
+/* Decks inside decks: indented, but only so far, so names keep their room on a phone. */
+.branch { display: flex; align-items: center; gap: 4px; } .branch .tile { flex: 1; min-width: 0; } .inside { margin-left: 20px; } .inside .inside .inside .inside .inside { margin-left: 0; }
+.fold { flex: none; width: 44px; padding: 0; background: none; border: 0; color: var(--dim); font-size: 24px; } .fold span { display: inline-block; transition: transform .15s; } .fold[aria-expanded=true] span { transform: rotate(90deg); }
+.pills button { max-width: 100%; overflow-wrap: anywhere; } @media (prefers-reduced-motion: reduce) { .fold span { transition: none; } }

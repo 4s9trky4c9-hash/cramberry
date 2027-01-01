@@ -1,6 +1,6 @@
 # How Cramberry stores cards
 
-`format.js` checks changes, `store.js` saves them, `cards.js` turns items into cards. Test in both engines: `node tests/storage.js` (or add `chromium` or `webkit`).
+`format.js` checks changes, `store.js` saves them, `cards.js` turns items into cards, `tree.js` works out which decks are inside which. Test in both engines: `node tests/storage.js` (or add `chromium` or `webkit`).
 
 ## The idea
 
@@ -8,7 +8,7 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 
 | Change | About | Keys |
 |---|---|---|
-| `deck` | a deck | `name`, `subject`, `examDate`, `newPerDay` (5 if missing), `oneBlankADay` (on unless `false`), `deleted` |
+| `deck` | a deck | `name`, `parent` (the deck it is in, if any), `subject`, `examDate`, `newPerDay` (5 if missing), `oneBlankADay` (on unless `false`), `deleted` |
 | `layout` | a deck's own fields, and which combinations become cards | `name`, `deck`, `fields`, `cards`, `deleted` |
 | `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `deleted` |
 | `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null` |
@@ -27,6 +27,9 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Reviews are all kept.** When a card is next due is worked out from its reviews, not stored as fact.
 - **Deleting moves to the Trash.** It sets `deleted`, and nothing is removed. `trash()` lists what was deleted and `restore()` brings it back with its reviews.
 - **Deleted on one device, edited on another:** it stays deleted, whichever came last, and the deleted copy keeps the edit.
+- **Decks inside decks:** any deck can hold cards, other decks, or both. Only `parent` says so; moving a deck changes that one key, and no card is touched. A deck without it is at the top. If two devices move decks into each other, the one with the lowest id is shown at the top, the same on every device. A parent that has not arrived yet counts as the top.
+- **Limits and exam dates** belong to the cards directly in a deck. Studying a deck includes every deck inside it, each with its own rules.
+- **Deleting a deck with decks inside** hides them all without marking them. A deck restored while the one around it is still deleted goes to the top.
 - **Deleting a deck** hides its items without marking each one, so restoring the deck brings back exactly the items that were in it.
 - **Newer apps:** a change this version does not understand is kept and passed on. After an update that does, raise `STATE` in `store.js` to apply it.
 - **Never** reuse or change the id of a field, layout card or blank: reviews are attached to it.

@@ -1,5 +1,6 @@
 // Deleted decks and cards, and bringing them back. Nothing is ever erased here.
 import * as S from './store.js';
+import { ups, gone as goneDecks } from './tree.js';
 import { h, toast, button, count, field } from './ui.js';
 import { allDecks, summary, layoutOf, back } from './decks.js';
 
@@ -14,20 +15,21 @@ function contents(item, layouts) {
 }
 
 export async function trashScreen(render) {
-  const [all, layouts, decks] = await Promise.all([S.trash(), S.layouts(), allDecks()]);
-  const names = new Map(decks.map(d => [d.id, d.name])), list = all.filter(t => t.type === 'deck' || t.type === 'item');
-  const gone = new Map(list.filter(t => t.type === 'deck').map(t => [t.record.id, t.record.name]));
+  const [all, layouts, decks, every] = await Promise.all([S.trash(), S.layouts(), allDecks(), S.everyDeck()]);
+  const names = new Map(decks.map(d => [d.id, d.path])), list = all.filter(t => t.type === 'deck' || t.type === 'item');
+  const off = goneDecks(every), up = ups(every), gone = new Map(every.filter(d => off.has(d.id)).map(d => [d.id, d.name]));
   const entry = t => {
     const r = t.record, isDeck = t.type === 'deck', home = names.get(r.deck);
     // An item whose deck is gone too needs another deck, or its own deck restored first.
-    const place = !isDeck && !home && decks.length ? h('select', {}, h('option', { value: '' }, 'Choose a deck'), decks.map(d => h('option', { value: d.id }, d.name))) : null;
+    const place = !isDeck && !home && decks.length ? h('select', {}, h('option', { value: '' }, 'Choose a deck'), decks.map(d => h('option', { value: d.id }, d.path))) : null;
+    const alone = isDeck && off.has(up.get(r.id)); // the deck it was in is deleted as well
     const restore = button('Restore', async () => {
       if (place && !place.value) throw new Error('Choose a deck for it, or restore its old deck first');
       await S.restore(t.type, r.id, place?.value || undefined); await render();
-      toast(isDeck ? `Restored "${r.name}".` : `Restored to "${home || names.get(place.value)}".`);
+      toast(alone ? `Restored "${r.name}" to the top of the library, because the deck it was in is still deleted.` : isDeck ? `Restored "${r.name}".` : `Restored to "${home || names.get(place.value)}".`);
     });
     return h('li', { className: 'card' }, h('div', { className: 'head' }, h('div', {}, h('p', { className: 'clip' }, isDeck ? r.name : summary(r)),
-      h('p', { className: 'dim' }, (isDeck ? `Deck with ${count(t.items, 'entry', 'entries')}` : home || (gone.has(r.deck) ? `${gone.get(r.deck)}, also deleted` : 'Its deck is not here')) + ` · deleted ${when(t.deletedAt)}`)), restore),
+      h('p', { className: 'dim' }, (isDeck ? `Deck with ${t.decks ? count(t.decks, 'deck') + ' and ' : ''}${count(t.items, 'entry', 'entries')}${alone ? ` · was in ${gone.get(up.get(r.id))}, also deleted` : ''}` : home || (gone.has(r.deck) ? `${gone.get(r.deck)}, also deleted` : 'Its deck is not here')) + ` · deleted ${when(t.deletedAt)}`)), restore),
       place && field('Its deck was deleted too. Restore it to', place), !isDeck && contents(r, layouts));
   };
   const box = h('ul', { className: 'items' }), more = button('Show more', () => add()); let at = 0;

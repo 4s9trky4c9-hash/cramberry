@@ -9,7 +9,7 @@ import { start as startSync, auto } from './sync.js';
 import { quickAdd, editor } from './editor.js';
 
 const SCREENS = {
-  '': todayScreen, study: studyScreen, library, deck: deckScreen, 'deck-new': deckForm, 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
+  '': todayScreen, study: studyScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
   quick: quickAdd, add: deck => editor({ deck }), item: id => editor({ id }), settings: () => settingsScreen(render)
 };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', d); s.append(p); return s; };

@@ -37,7 +37,7 @@ export async function quickAdd() {
     leave.dirty = null; return ref;
   };
   return [h('div', { className: 'one' }, h('h1', {}, 'Quick add'),
-    h('p', { className: 'dim' }, 'Deck'), pills('Deck', decks.map(d => [d.id, d.name]), deck, v => { deck = v; }),
+    h('p', { className: 'dim' }, 'Deck'), pills('Deck', decks.map(d => [d.id, d.path]), deck, v => { deck = v; }),
     field('Word or question', front), source.box, h('p', { className: 'dim' }, 'The source is remembered for your next card.'), field('Sentence (optional)', example),
     h('div', { className: 'stack' }, button('Save, finish later', async () => { await save(); go('/quick'); toast('Saved under "To finish".'); }, true),
       button('Add the answer now', async () => { go('/item/' + await save()); })))];
@@ -54,7 +54,7 @@ export async function editor({ id, deck }) {
 
   const text = Object.fromEntries((custom || BUILT_IN.basic).fields.map(f => [f.id, item?.fields?.[f.id]?.text || '']));
   let draft = fromParts(item?.fields?.passage?.parts);
-  const place = h('select', {}, decks.map(d => h('option', { value: d.id }, d.name))); place.value = item?.deck || deck || decks[0].id;
+  const place = h('select', {}, decks.map(d => h('option', { value: d.id }, d.path))); place.value = item?.deck || deck || decks[0].id;
   if (!place.value) place.value = decks[0].id;
   const tags = h('input', { value: (item?.tags || []).join(', '), placeholder: 'Separate with commas' }), example = area(item?.example || ''), notes = area(item?.notes || ''), source = sourceFields(item?.source);
 

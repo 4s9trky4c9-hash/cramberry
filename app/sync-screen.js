@@ -20,7 +20,7 @@ async function viewDevice() {
 async function viewStudy() {
   const decks = await allDecks(), own = decks.map(d => [d, limitBox(rulesFor(d).limit)]);
   if (!decks.length) return section('New cards a day', h('p', { className: 'dim' }, 'Each deck has its own limit, set when you make the deck. A study day ends at 4 a.m.'));
-  return section('New cards a day', own.map(([d, box]) => field(d.name, box)),
+  return section('New cards a day', own.map(([d, box]) => field(d.path, box)),
     h('p', {}, `Together: up to ${count(decks.reduce((n, d) => n + rulesFor(d).limit, 0), 'new card')} a day. Each one means several reviews over the next weeks.`),
     h('p', { className: 'dim' }, 'An exam date can raise a deck\'s number for a while. A study day ends at 4 a.m.'),
     h('div', { className: 'row' }, button('Save limits', async () => {

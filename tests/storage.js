@@ -115,6 +115,33 @@ suite(__filename, async ({ browser, url, step }) => {
   await A.evaluate(() => S.restore('deck', 'es')); await swap(A, B); assert.deepEqual(await state(A), await state(B)); assert(await has(B, 'i5') && await has(B, 'i6'));
   step('a deleted deck takes its items along and brings them back, even one added elsewhere meanwhile');
 
+  // Decks inside decks
+  await A.evaluate(async () => {
+    const T = await import('/app/tree.js'); let seed = 7; const pick = n => (seed = (seed * 48271) % 2147483647) % n;
+    for (let round = 0; round < 3000; round++) { // tangled on purpose: loops, missing parents, deleted ones
+      const decks = Array.from({ length: 1 + pick(9) }, (_, i) => ({ id: 'd' + i, name: 'n' + pick(4), parent: [null, 'missing', 'd' + pick(9), 'd' + pick(9), 'd' + pick(9)][pick(5)], deleted: !pick(5) })), up = T.ups(decks), other = T.ups([...decks].reverse());
+      for (const d of decks) {
+        let at = d.id, n = 0, off = false; while (at) { off ||= decks.find(x => x.id === at).deleted; at = up.get(at); if (++n > 9) throw new Error('goes round in circles'); }
+        if (up.get(d.id) !== other.get(d.id)) throw new Error('depends on the order'); if (up.get(d.id) && up.get(d.id) !== d.parent) throw new Error('moved somewhere new');
+        if (off !== T.gone(decks).has(d.id)) throw new Error('wrongly hidden or shown');
+      }
+      const live = decks.filter(d => !T.gone(decks).has(d.id)), order = T.inOrder(live); if (order.length !== live.length || new Set(order.map(d => d.id)).size !== live.length) throw new Error('a deck is missing from the library');
+      for (const d of order) if (d.up !== up.get(d.id)) throw new Error('the library and the storage disagree');
+    }
+    const nest = (ref, name, parent) => ({ type: 'deck', ref, set: { name, ...(parent && { parent }) } }), card = (ref, deck) => ({ type: 'item', ref, set: { deck, layout: 'basic', fields: { front: { text: ref }, back: { text: 'x' } } } });
+    await S.save([nest('top', 'Spanish'), nest('mid', 'Words', 'top'), nest('low', 'Food', 'mid'), card('c-top', 'top'), card('c-mid', 'mid'), card('c-low', 'low')]); await S.review('c-low/forward', 3, 'flashcards');
+  }); await swap(A, B);
+  const shown = p => p.evaluate(async () => [(await S.all('deck')).map(d => d.id).filter(i => ['top', 'mid', 'low'].includes(i)).sort().join(), (await S.all('item')).map(i => i.id).filter(i => /^c-/.test(i)).sort().join()]);
+  await A.evaluate(() => S.remove('deck', 'top')); await B.evaluate(() => S.save([{ type: 'deck', ref: 'low', set: { name: 'Food and drink' } }])); await swap(A, B);
+  for (const p of [A, B]) { assert.deepEqual(await shown(p), ['', '']); const t = (await trash(p)).filter(t => t.type === 'deck'); assert.deepEqual(t.map(t => [t.record.id, t.items, t.decks]), [['top', 3, 2]]); }
+  await fails(A, () => S.restore('item', 'c-low'), 0, /not in the Trash/); await A.evaluate(() => S.restore('deck', 'top')); await swap(A, B);
+  for (const p of [A, B]) { assert.deepEqual(await shown(p), ['low,mid,top', 'c-low,c-mid,c-top']); assert.equal((await p.evaluate(() => S.find('deck', 'low'))).name, 'Food and drink'); assert.equal((await p.evaluate(() => S.history('review', 'c-low/forward'))).length, 1); }
+  await A.evaluate(async () => { await S.remove('deck', 'low'); await S.remove('item', 'c-mid'); await S.remove('deck', 'top'); }); assert.deepEqual((await trash(A)).filter(t => t.type === 'deck').map(t => [t.record.id, t.items, t.decks]), [['top', 1, 1], ['low', 1, 0]]);
+  await fails(A, () => S.restore('item', 'c-mid'), 0, /deck was deleted too/); await A.evaluate(() => S.restore('deck', 'low')); assert.deepEqual(await shown(A), ['low', 'c-low']); await A.evaluate(async () => { await S.restore('deck', 'top'); await S.restore('item', 'c-mid'); await S.save([{ type: 'deck', ref: 'low', set: { parent: 'mid' } }]); }); await swap(A, B);
+  step('decks inside decks: 3,000 tangled sets of moves lose nothing; deleting one takes along all inside, and restoring brings back exactly that');
+  await A.evaluate(() => S.save([{ type: 'deck', ref: 'top', set: { parent: 'low' } }])); await B.evaluate(() => S.save([{ type: 'deck', ref: 'mid', set: { parent: null } }, { type: 'deck', ref: 'top', set: { parent: 'mid' } }, { type: 'deck', ref: 'low', set: { parent: 'top' } }])); await swap(A, B);
+  for (const p of [A, B]) assert.deepEqual(await shown(p), ['low,mid,top', 'c-low,c-mid,c-top']); assert.deepEqual(await state(A), await state(B)); step('two devices moving decks into each other: both show the same, with every card');
+
   const m = await A.evaluate(async () => { const d = new Uint8Array([1, 2, 3]).buffer, a = await S.addMedia('image/png', d), b = await S.addMedia('image/png', d), r = await S.getMedia(a); return { once: a === b, id: a, sha: r.sha256, bytes: [...new Uint8Array(r.data)], waiting: (await S.waiting('media')).length }; });
   assert(m.once); assert.deepEqual(m.bytes, [1, 2, 3]); assert.equal(m.waiting, 1);
   const put = (p, bytes) => p.evaluate(([m, b]) => S.mergeMedia({ id: m.id, type: 'image/png', sha256: m.sha, data: new Uint8Array(b).buffer }, true), [m, bytes]);

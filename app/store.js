@@ -2,6 +2,7 @@
 // "records" is the current state worked out from it, and can be rebuilt at any time.
 // Each studied card also has a "progress" record there, listing its reviews.
 import { stateOf as scheduleOf } from './schedule.js';
+import { ups, within, gone } from './tree.js';
 import { VERSION, problem, understood, later, studyDay } from './format.js';
 
 const DB = 'cramberry-app'; // the Stage 1 test page uses 'cramberry-test'
@@ -146,14 +147,16 @@ const oldest = { time: 0, device: '', id: '' };
 const newestFirst = rows => rows.sort((a, b) => later(b.stamps.layout || oldest, a.stamps.layout || oldest));
 // One record, even if it is in the Trash (then "deleted" is true).
 export const find = (type, id) => tx(['records'], 'readonly', async s => flat(await req(s.get([type, id]))));
-// Everything not in the Trash. Items in a deleted deck count as deleted with it.
+// Everything not in the Trash. Items and decks in a deleted deck count as deleted with it.
 export const all = type => tx(['records'], 'readonly', async s => {
   const found = await req(s.index('type').getAll(type));
+  if (type === 'deck') { const off = gone(found.map(flat)); return live(found).filter(d => !off.has(d.id)); }
   if (type !== 'item') return live(found);
-  const rows = live(newestFirst(found));
-  const gone = new Set((await req(s.index('type').getAll('deck'))).filter(d => d.values.deleted).map(d => d.id));
-  return rows.filter(i => !gone.has(i.deck));
+  const rows = live(newestFirst(found)), off = gone((await req(s.index('type').getAll('deck'))).map(flat));
+  return rows.filter(i => !off.has(i.deck));
 });
+// Every deck there is, deleted ones too.
+export const everyDeck = () => tx(['records'], 'readonly', async s => (await req(s.index('type').getAll('deck'))).map(flat));
 export const itemsIn = deck => tx(['records'], 'readonly', async s => live(newestFirst(await req(s.index('deck').getAll(['item', deck])))));
 // Custom layouts by id, deleted ones too, because items may still use them.
 export const layouts = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('layout'))).map(r => [r.id, flat(r)])));
@@ -165,27 +168,29 @@ export const stateOf = card => tx(['records'], 'readonly', async s => scheduleOf
 // ---- Trash ----
 
 export const remove = (type, ref) => save([{ type, ref, set: { deleted: true } }]);
-// What was deleted, newest first: [{ type, record, deletedAt, items }]. "record" holds the latest
+// What was deleted, newest first: [{ type, record, deletedAt, items, decks }]. "record" holds the latest
 // content, including edits another device made without knowing about the deletion.
-// "items" is how many items went with a deleted deck; they are not listed one by one.
+// "items" and "decks" are how many went with a deleted deck; they are not listed one by one.
 export const trash = () => tx(['records'], 'readonly', async s => {
-  const rows = await req(s.getAll()), out = [];
+  const rows = await req(s.getAll()), out = [], decks = rows.filter(r => r.type === 'deck').map(flat), up = ups(decks), own = new Set(decks.filter(d => d.deleted).map(d => d.id));
   for (const r of rows) {
     if (!r.values.deleted) continue;
-    const items = r.type === 'deck' ? rows.filter(i => i.type === 'item' && i.values.deck === r.id && !i.values.deleted).length : 0;
-    out.push({ type: r.type, record: flat(r), deletedAt: r.stamps.deleted.at, items });
+    const inside = r.type === 'deck' ? within(up, [r.id], own) : new Set();
+    const items = inside.size && rows.filter(i => i.type === 'item' && inside.has(i.values.deck) && !i.values.deleted).length;
+    out.push({ type: r.type, record: flat(r), deletedAt: r.stamps.deleted.at, items, decks: Math.max(0, inside.size - 1) });
   }
   return out.sort((a, b) => b.deletedAt - a.deletedAt);
 });
 // Brings something back with its latest content, reviews and pauses.
-// An item whose deck is also deleted needs a deck to go to.
+// An item whose deck is also deleted needs a deck to go to. A deck like that goes to the top of the library.
 export async function restore(type, ref, deck) {
   if (!(await find(type, ref))?.deleted) throw new Error('That is not in the Trash');
-  const set = { deleted: false };
+  const set = { deleted: false }, decks = await everyDeck(), off = gone(decks);
+  if (type === 'deck' && off.has(ups(decks).get(ref))) set.parent = null;
   if (type === 'item') {
     if (deck) set.deck = deck;
-    const home = await find('deck', deck || (await find('item', ref)).deck);
-    if (!home || home.deleted) throw new Error('Its deck was deleted too. Restore the deck first, or choose another deck.');
+    const home = deck || (await find('item', ref)).deck;
+    if (!decks.some(d => d.id === home) || off.has(home)) throw new Error('Its deck was deleted too. Restore the deck first, or choose another deck.');
   }
   return save([{ type, ref, set }]);
 }

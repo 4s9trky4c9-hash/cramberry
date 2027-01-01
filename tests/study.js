@@ -213,6 +213,10 @@ suite(__filename, async ({ browser, url, step }) => {
   const mix = await A.evaluate(async () => { const f = async o => { const t = await T.today(o); return [t.fresh, [...new Set(t.queue.map(c => c.item.deck))].sort()]; }; return [await f(['es']), await f(['law']), await f(['es', 'law'])]; });
   assert(mix[0][0] <= 1); assert.deepEqual([mix[0][1], mix[1][1], mix[2][1]], [['es'], ['law'], ['es', 'law']]);
   await A.open(''); await A.evaluate(() => { document.querySelector('details').open = true; }); await A.tap('Torts'); await A.tap('Review these'); await A.until(() => location.hash === '#/study/law'); await A.see('· Torts');
+  // A deck inside another: reviewing the outer one includes it, each with its own limit; Today counts it once, under the outer one.
+  const nested = await A.evaluate(async () => { const all = await T.today(); await S.save([{ type: 'deck', ref: 'law', set: { parent: 'es' } }]); const ids = o => T.today(o).then(t => t.queue.map(c => c.id).sort().join()), r = [await ids(['es']) === await ids(null), await ids(['law', 'es']) === await ids(null), [...new Set((await T.today(['law'])).queue.map(c => c.item.deck))].join(), (await T.today()).queue.length === all.queue.length, all.queue.length]; return r; });
+  assert.deepEqual(nested.slice(0, 4), [true, true, 'law', true]); await A.open(''); await A.see(`${nested[4]} today`); assert.equal(await A.evaluate(() => [...document.querySelectorAll('a.tile')].filter(t => /deck\//.test(t.hash)).length), 1); await A.evaluate(() => { document.querySelector('details').open = true; }); await A.see('Spanish › Torts');
+  await A.evaluate(() => S.save([{ type: 'deck', ref: 'law', set: { parent: null } }]));
   step('the limit of each deck can be changed, and one blank a day switched off; study one deck, or mix the ones you choose');
 
   // An exam date, from the deck form to the deck and Today screens
