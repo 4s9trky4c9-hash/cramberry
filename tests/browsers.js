@@ -15,7 +15,7 @@ async function chromium() {
       await start();
       const wrap = p => ({ goto: u => p.goto(u), evaluate: async (fn, arg) => answer(await p.evaluate(s => new Function(s)(), ask(fn, arg))), shot: f => p.screenshot({ path: f, fullPage: true }), click: (x, y, n = 1) => p.mouse.click(x, y, { clickCount: n }), touch: (x, y) => p.touchscreen.tap(x, y),
         drag: async (a, b) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(...b, { steps: 8 }); await p.mouse.up(); }, key: k => p.keyboard.press(k) });
-      return { tab: async () => wrap(await c.newPage()), restart: async () => { await c.close(); await start(); }, close: async () => { await c.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
+      return { tab: async () => wrap(await c.newPage()), restart: async () => { await c.close(); await start(); }, close: async () => { await c.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
     },
     close: () => browser.close()
   };
@@ -51,7 +51,7 @@ async function webkit() {
       start();
       return {
         tab: async () => { const tab = 't' + tabs++; return { ...hands, goto: url => send({ do: 'goto', tab, url }), evaluate: async (fn, arg) => answer(await send({ do: 'run', tab, js: ask(fn, arg) })), shot: f => send({ do: 'shot', tab, path: f }) }; },
-        restart: async () => { await stop(); start(); }, close: async () => { await stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+        restart: async () => { await stop(); start(); }, close: async () => { await stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
       };
     },
     close: () => { x.kill(); }

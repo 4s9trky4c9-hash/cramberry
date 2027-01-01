@@ -63,5 +63,5 @@ suite(__filename, async ({ browser, url, extra, types, step }) => {
   const f = await browser.device(); down = false; p = await f.tab(); await p.goto(test); await until(p, () => navigator.serviceWorker.controller);
   fs.renameSync(path.join(site, 'app/icons/icon-512.png'), path.join(site, 'gone.png')); await p.goto(app); await see(p, 'could not open'); fs.renameSync(path.join(site, 'gone.png'), path.join(site, 'app/icons/icon-512.png'));
   await p.goto(app); await ready(p); await see(p, 'Make a deck to begin'); step('if taking over fails, it says so, and works on the next try'); await f.close();
-  fs.rmSync(site, { recursive: true, force: true });
+  fs.rmSync(site, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
