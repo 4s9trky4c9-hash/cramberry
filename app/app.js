@@ -8,10 +8,11 @@ import { takeOver, setUp } from './install.js';
 import { trashScreen } from './trash.js';
 import { start as startSync, auto } from './sync.js';
 import { quickAdd, editor } from './editor.js';
+import { addCards } from './add.js';
 
 const SCREENS = {
   '': todayScreen, mix: mixScreen, study: studyScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
-  quick: quickAdd, add: deck => editor({ deck }), item: id => editor({ id }), settings: () => settingsScreen(render)
+  quick: quickAdd, add: addCards, item: editor, settings: () => settingsScreen(render)
 };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', d); s.append(p); return s; };
 const link = (to, label, d, cls) => h('a', { href: '#' + to, className: cls || '', 'aria-label': label }, icon(d), !cls && label);
@@ -22,7 +23,7 @@ async function render() {
   const mine = ++turn, here = address(), [name, id] = here.split('/');
   const kids = await (SCREENS[name] || todayScreen)(id && decodeURIComponent(id));
   if (mine !== turn) return;
-  document.body.classList.toggle('studying', name === 'study');
+  document.body.classList.toggle('studying', name === 'study'); document.body.classList.toggle('editing', name === 'add' || name === 'item');
   $('main').replaceChildren(...kids.filter(Boolean)); $('main').dataset.screen = here;
   for (const a of $('nav').children) { const on = a.hash === '#/' + ({ '': '', mix: '', settings: '', quick: 'quick' }[name] ?? 'library'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   if (shown?.startsWith('study') && name !== 'study') auto(); // a review just ended
@@ -43,7 +44,7 @@ function start() {
       if (address() === shown) return;
       if (!confirm('Leave without saving what you typed?')) { history.replaceState(null, '', '#/' + shown); return; }
     }
-    leave.dirty = null; clearToast(); draw();
+    leave.drop?.(); leave.dirty = leave.drop = null; clearToast(); draw();
   });
   addEventListener('beforeunload', e => { if (leave.dirty?.()) e.preventDefault(); });
   draw();

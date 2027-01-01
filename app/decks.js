@@ -66,7 +66,7 @@ export async function deckScreen(id) {
   const items = every.filter(i => i.deck === id), kids = decks.filter(d => d.up === id), n = totals(decks, every.map(i => [i.deck, cardsOf(i, layoutOf(i, layouts)).length])), up = decks.find(d => d.id === deck.up);
   return [h('div', { className: 'one' }, up ? back('/deck/' + up.id, up.name) : back('/library', 'Library'),
     h('div', { className: 'head' }, h('h1', {}, deck.name), button('Edit deck', () => go('/deck-edit/' + id))), examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0)),
-    h('div', { className: 'row' }, t.queue.length > 0 && button(`Review ${count(t.queue.length, 'card')}`, () => go('/study/' + id), true), button('Add a card', () => go('/add/' + id), !t.queue.length), button('New deck inside', () => go('/deck-new/' + id))), t.queue.length > 0 && await wayPicker(), held(t),
+    h('div', { className: 'row' }, t.queue.length > 0 && button(`Review ${count(t.queue.length, 'card')}`, () => go('/study/' + id), true), button('Add cards', () => go('/add/' + id), !t.queue.length), button('New deck inside', () => go('/deck-new/' + id))), t.queue.length > 0 && await wayPicker(), held(t),
     kids.length > 0 && [h('h2', { className: 'dim' }, 'Decks inside'), kids.map(d => deckTile(d, count(n.get(d.id) || 0, 'card'))), items.length > 0 && h('h2', { className: 'dim' }, 'Cards')],
     items.length ? list(items, layouts) : !kids.length && h('p', { className: 'dim' }, 'No cards in this deck yet.'))];
 }

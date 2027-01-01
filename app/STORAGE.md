@@ -38,8 +38,9 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 ## Screens
 
-`app.js` picks the screen, `mix.js` has the Today screen, `decks.js` has the library and decks, `trash.js` the Trash, `editor.js` quick add and the card editor, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
+`app.js` picks the screen, `mix.js` has the Today screen, `decks.js` has the library and decks, `trash.js` the Trash, `editor.js` quick add and "Edit card", `add.js` "Add cards", `form.js` the pieces those two share, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
 
+- **Adding several cards:** the list is saved all at once. Until then it is kept on that device only (`adding`), so closing the app loses nothing; saving, or leaving without saving, clears it. The deck, kind, source and tags are for the whole list, an example or a note for one card.
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
 - **The editor saves only what was changed on the form**, so it does not undo an edit that arrived from another device meanwhile.

@@ -26,6 +26,11 @@ export const section = (title, ...kids) => h('section', {}, title && h('h2', {},
 export const rows = pairs => h('dl', {}, pairs.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
 export const count = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const field = (label, control) => h('label', {}, label, control);
+// A text box as tall as what is in it: an unseen copy of the words, underneath, sets the height.
+export function grow(area) {
+  const box = h('span', { className: 'grow' }, area), copy = () => box.setAttribute('data-copy', area.value + ' ');
+  area.addEventListener('input', copy); copy(); return box;
+}
 // Pick one of a few. onpick is called with the value.
 export function pills(label, options, value, onpick) {
   const box = h('div', { className: 'pills', role: 'group', 'aria-label': label }, options.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: e => {
@@ -38,5 +43,6 @@ export function pills(label, options, value, onpick) {
 // Screens are addresses after "#", so the back button and back swipe work.
 export const go = path => { leave.fresh = true; if (location.hash === '#' + path) dispatchEvent(new Event('hashchange')); else location.hash = path; };
 // A screen with unsaved typing sets this to a function that says so.
+// "drop" runs when the owner leaves without saving.
 // "fresh" asks the next screen to put the cursor in its first box.
-export const leave = { dirty: null, fresh: false };
+export const leave = { dirty: null, drop: null, fresh: false };

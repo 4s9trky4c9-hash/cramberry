@@ -1,18 +1,20 @@
 // The fill-in-the-blank editor: write the passage, then tap or select the words to hide.
 import * as B from './blanks.js';
-import { h, button } from './ui.js';
+import { h, grow } from './ui.js';
 
 const span = (d, a, z) => d.text.slice(a, z);
 
-export function passageEditor(draft, onchange) {
-  const box = h('textarea', { className: 'big', rows: 4, maxLength: 50000, value: draft.text, 'data-first': draft.text ? null : '', placeholder: 'Write or paste the rule, list or sentence', oninput: () => set(B.edit(draft, box.value)) });
+let made = 0; // several can be on one screen, and each word needs its own name
+export function passageEditor(draft, onchange, first) {
+  const me = `word-${++made}-`;
+  const box = h('textarea', { className: 'big', rows: 1, maxLength: 50000, value: draft.text, 'data-first': first && !draft.text ? '' : null, placeholder: 'Write or paste the rule, list or sentence', oninput: () => set(B.edit(draft, box.value)) });
   // The area is one keyboard stop and arrows move inside it. Focusable words would stop Chrome from selecting across them.
   const marks = h('div', { className: 'marks', role: 'group', tabIndex: 0, 'aria-label': 'Words to hide. Arrow keys move, space hides.' }), hint = h('p', { className: 'dim' });
   let current = 0, touch = false, dragged = false;
 
   const set = d => { draft = d; draw(); onchange(d); };
-  function word(w, i, on) { return h('span', { role: 'button', id: 'word-' + i, 'aria-pressed': String(on), 'data-i': i }, span(draft, w.start, w.end)); }
-  function here(i) { marks.querySelector('.here')?.classList.remove('here'); current = i; marks.querySelector(`[data-i="${i}"]`)?.classList.add('here'); marks.setAttribute('aria-activedescendant', 'word-' + i); }
+  function word(w, i, on) { return h('span', { role: 'button', id: me + i, 'aria-pressed': String(on), 'data-i': i }, span(draft, w.start, w.end)); }
+  function here(i) { marks.querySelector('.here')?.classList.remove('here'); current = i; marks.querySelector(`[data-i="${i}"]`)?.classList.add('here'); marks.setAttribute('aria-activedescendant', me + i); }
   function draw() {
     const all = B.words(draft.text), kids = []; current = Math.min(current, Math.max(0, all.length - 1));
     let at = 0, group = null;
@@ -55,16 +57,15 @@ export function passageEditor(draft, onchange) {
     else if (step) { e.preventDefault(); if (marks.querySelector(`[data-i="${current + step}"]`)) here(current + step); marks.querySelector('.here').scrollIntoView({ block: 'nearest' }); }
   };
   draw();
-  return h('div', {}, h('label', {}, 'Passage', box), hint, marks);
+  return h('div', { className: 'passage' }, h('label', { className: 'part' }, 'Passage', grow(box)), hint, marks);
 }
 
 // How one blank will be asked, with a little of the text around it.
-export function question(draft, id, onchange) {
+export function question(draft, id) {
   const mine = draft.blanks.filter(b => b.id === id), b = mine[0], near = B.words(draft.text).filter(w => w.start >= b.start - 90 && w.end <= b.end + 90);
   const from = b.start <= 90 ? 0 : Math.min(near[0].start, b.start), to = b.end + 90 >= draft.text.length ? draft.text.length : Math.max(near.at(-1).end, b.end);
   const kids = [from ? '…' : '']; let at = from;
   for (const m of mine.filter(m => m.start < to)) { kids.push(span(draft, at, m.start), h('span', { className: 'gap', 'aria-label': 'blank' })); at = m.end; }
   kids.push(span(draft, at, to), to < draft.text.length ? '…' : '');
-  return h('div', { className: 'card' }, h('p', { className: 'ask' }, kids), h('div', { className: 'head' }, h('p', { className: 'answer' }, span(draft, b.start, b.end)),
-    B.wordsIn(draft, b).length > 1 && button('Split into words', () => onchange(B.split(draft, b)))));
+  return h('div', { className: 'card' }, h('p', { className: 'ask' }, kids), h('p', { className: 'answer' }, span(draft, b.start, b.end)));
 }
