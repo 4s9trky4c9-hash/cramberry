@@ -94,12 +94,16 @@ export async function editor({ id, deck }) {
     if (!Object.values(now.fields).some(f => f.text || f.image || f.sound || f.parts?.length)) throw new Error('Write something first');
     const keep = k => id ? !same(now[k], start[k]) : ['deck', 'layout', 'fields'].includes(k) || (Array.isArray(now[k]) ? now[k].length : now[k]);
     const set = Object.fromEntries(Object.entries(now).filter(([k]) => keep(k)));
+    // Its reverse card goes to the Trash, and stays there until it is restored or both directions are chosen again.
+    const drops = id && item.layout === 'both' && type === 'basic' && cardsOf(item).some(c => c.part === 'backward');
+    if (drops && !confirm('Change to one way? The reverse card, which asks the back first, goes to the Trash. Its reviews are kept, and you can restore it there.')) return null;
+    if (drops) set.reverseOff = true; else if (item?.reverseOff && type !== 'basic') set.reverseOff = false;
     if (Object.keys(set).length) await S.save([{ type: 'item', ref, set }]);
     if (!custom) await S.local.set('type', type);
     leave.dirty = null; const n = cardsOf({ id: ref, ...now }, custom || undefined).length;
     return { deck: now.deck, said: n ? `Saved: ${count(n, 'card')}.` : 'Saved under "To finish".' };
   };
-  const saveAndClose = async () => { const r = await save(); go('/deck/' + r.deck); toast(r.said); }, saveAndNext = async () => { const r = await save(); go('/add/' + r.deck); toast(r.said); };
+  const saveAndClose = async () => { const r = await save(); if (!r) return; go('/deck/' + r.deck); toast(r.said); }, saveAndNext = async () => { const r = await save(); if (!r) return; go('/add/' + r.deck); toast(r.said); };
   const more = h('details', { open: !!(item?.tags?.length || item?.source || item?.example || item?.notes) }, h('summary', {}, 'Tags, source, example, notes'), field('Tags', tags), source.box, field('Example sentence', example), field('Notes', notes));
   const next = button('Save and add another', saveAndNext, !id), close = button('Save', saveAndClose, !!id);
   showMain();

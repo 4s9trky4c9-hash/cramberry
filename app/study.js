@@ -6,7 +6,7 @@ import { ups, within } from './tree.js';
 import { plan, minutes, rulesFor, together, REVIEW_DAYS } from './plan.js';
 import { check, answerTo } from './typing.js';
 import { auto, warning } from './sync.js';
-import { GRADES, waits } from './schedule.js';
+import { GRADES, waitsWith, addDays } from './schedule.js';
 import { $, h, act, button, section, count, pills, go } from './ui.js';
 import { allDecks, deckTile, totals, finishTile, unfinishedCount } from './decks.js';
 
@@ -14,7 +14,7 @@ import { allDecks, deckTile, totals, finishTile, unfinishedCount } from './decks
 export async function today(only = null) {
   const [items, layouts, progress, cards, decks] = await Promise.all([S.all('item'), S.layouts(), S.progress(), S.all('card'), S.all('deck')]);
   const day = studyDay(), rules = new Map(decks.map(d => [d.id, rulesFor(d)])), paused = new Map(cards.filter(c => c.paused).map(c => [c.id, c.paused]));
-  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && within(ups(decks), only) }), day, items, layouts, progress };
+  return { ...plan({ items, layouts, progress, paused, today: day, rules, only: only && within(ups(decks), only) }), rules, day, items, layouts, progress };
 }
 // Says why cards are being held back, so nothing seems to be missing.
 export function held({ capped, related }) {
@@ -70,6 +70,8 @@ export async function todayScreen() {
 
 // ---- Flashcards ----
 const wait = n => n === 0 ? 'today' : n < 30 ? count(n, 'day') : n < 365 ? count(Math.round(n / 30.4), 'month') : count(+(n / 365).toFixed(1), 'year');
+// How long until a card comes back, or that it is done until the exam is over.
+const backIn = (s, c, n) => { const exam = s.rules.get(c.item.deck)?.exam; return exam > s.day && addDays(s.day, n) >= exam ? 'after exam' : wait(n); };
 const words = f => f?.text || [f?.image && '(picture)', f?.sound && '(sound)'].filter(Boolean).join(' ');
 
 // The question, and the answer that is shown under it. A passage fills in its own blank instead.
@@ -106,10 +108,10 @@ function draw(s) {
   const total = s.done + s.queue.length, answer = s.way === 'type' ? answerTo(c, s.layouts) : null;
   if (answer) return drawTyped(s, c, answer, close, total);
   s.kit = null; s.box.classList.remove('typing');
-  const [front, back] = faces(c, s.layouts, s.open), w = waits(c.state, s.day);
+  const [front, back] = faces(c, s.layouts, s.open), w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day);
   s.box.replaceChildren(h('div', { className: 'top' }, ...topOf(s, c, close, total)),
     h('div', { className: 'flash', 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, back, s.open && extras(c)),
-    s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, w[2] === w[4] ? `The last three all come back ${w[2] ? 'in ' + wait(w[2]) : 'today'}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, wait(w[g]))))))
+    s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, w[2] === w[4] ? `The last three all come back ${backIn(s, c, w[2]) === 'after exam' ? 'after the exam' : 'in ' + wait(w[2])}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, backIn(s, c, w[g]))))))
       : h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Think of the answer first.'), button('Show answer', () => flip(s), true)));
 }
 const topOf = (s, c, close, total) => [close, h('div', {}, h('progress', { max: total, value: s.done, 'aria-label': 'Progress' }), h('p', { className: 'dim' }, `${s.done + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`))];
@@ -135,11 +137,11 @@ function drawTyped(s, c, answer, close, total) {
     k.foot.replaceChildren(button('Check', () => submit(s), true), button('I don\u2019t know', () => showTyped(s, { result: 'shown', right: [[answer, false]] })));
     k.input.focus(); return;
   }
-  const w = waits(c.state, s.day), g = { right: 3, almost: 2, wrong: 1, shown: 1 }[r.result], row = (label, list) => h('div', {}, h('span', { className: 'dim' }, label), h('span', { className: 'typed' }, marked(list)));
+  const w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day), g = { right: 3, almost: 2, wrong: 1, shown: 1 }[r.result], row = (label, list) => h('div', {}, h('span', { className: 'dim' }, label), h('span', { className: 'typed' }, marked(list)));
   const next = button('Continue', () => gradeTyped(s, g), true);
   k.result.replaceChildren(h('div', { className: 'check ' + r.result }, h('strong', {}, HEAD[r.result] + (r.result === 'right' && r.off ? `. Check the ${r.off}` : '')),
     r.you && (r.result !== 'right' || r.off) && row('You', r.you), row('Answer', r.right)));
-  const back = g => w[g] === 0 ? 'later today' : `in ${wait(w[g])}`;
+  const back = g => w[g] === 0 ? 'later today' : backIn(s, c, w[g]) === 'after exam' ? 'after the exam' : `in ${wait(w[g])}`;
   k.foot.replaceChildren(h('p', { className: 'dim' }, `Comes back ${back(g)}.` + (g < 3 && r.you ? ` If counted as right, ${back(3)}.` : '')), next, ...(g < 3 && r.you ? [button('Count it as right', () => gradeTyped(s, 3))] : []));
   next.focus();
 }

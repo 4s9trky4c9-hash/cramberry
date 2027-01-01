@@ -91,7 +91,7 @@ suite(__filename, async ({ browser, url, step }) => {
   // ---- Exam dates: many random decks, studied every day up to the exam ----
   const exam = await A.evaluate(() => {
     let seed = 7; const random = () => (seed = seed * 48271 % 2147483647) / 2147483647, pick = (a, b) => a + Math.floor(random() * (b - a + 1)), t = text => ({ text });
-    const bad = (why, x) => { throw new Error(why + ' ' + JSON.stringify(x)); }, out = { decks: 0, cards: 0, raised: 0, several: 0, easy: 0, easyLate: 0, cannot: 0 };
+    const bad = (why, x) => { throw new Error(why + ' ' + JSON.stringify(x)); }, out = { decks: 0, cards: 0, raised: 0, several: 0, easy: 0, easyLate: 0, cannot: 0, lastWeek: 0, lastDay: 0, held: 0 };
     for (let k = 0; k < 400; k++) {
       const items = [], days = pick(1, 45), limit = pick(1, 12), n = pick(1, 14), long = pick(1, 9), exam = X.addDays('2027-03-01', days), rules = new Map([['d', P.rulesFor({ newPerDay: limit, examDate: exam })]]);
       for (let i = 0; i < n; i++) { const kind = pick(0, 3); items.push(kind < 2 ? { id: 'c' + i, deck: 'd', layout: 'cloze', fields: { passage: { parts: Array.from({ length: pick(1, long) }, (_, b) => ({ text: 'w' + b, blank: 'b' + b })) } } } : { id: 'i' + i, deck: 'd', layout: kind === 2 ? 'both' : 'basic', fields: { front: t('f'), back: t('b') } }); }
@@ -104,16 +104,20 @@ suite(__filename, async ({ browser, url, step }) => {
         if (p.fresh > e.perDay || e.perDay < limit) bad('pace', [info, day, p.fresh, e]);
         if (p.queue.length !== p.due + p.fresh || new Set(p.queue.map(c => c.id)).size !== p.queue.length) bad('lost or doubled a card', info);
         for (const c of p.queue) per.set(c.item.id, [...(per.get(c.item.id) || []), c]);
-        for (const l of per.values()) if (l.length > 1) { if (l[0].item.layout !== 'cloze') bad('two directions on one day', info); if (easy && d < days - 9) bad('two blanks without need', [info, day]); out.several++; }
+        for (const l of per.values()) if (l.length > 1) { if (l[0].item.layout !== 'cloze') bad('two directions on one day', info); // only when it would otherwise run out of days
+          const open = l[0].item.fields.passage.parts.filter(b => !progress.has(l[0].item.id + '/' + b.blank)).length; if (d < days - 9 && open < days - d - 6) bad('two blanks without need', [info, day, open]); out.several++; }
         const half = Math.floor(p.queue.length / 2);
         p.queue.forEach((c, i) => {
           if (!c.state && d >= days - 6) early++;
           if (i === half) { const m = go(day).exams.get('d'); if (m && m.perDay !== e.perDay) bad('the pace moved during the day', [info, day, e, m]); }
-          if (random() < 0.15) answer(c.id, day, 1); answer(c.id, day, pick(2, 4));
+          const w = X.waitsWith(exam, c.id, c.state, day), again = random() < 0.15, g = pick(2, 4); for (const x of [2, 3, 4]) if (w[x] < 1 || (d + w[x] >= days && d < days - 1 && (!c.state || d < days - 7 || c.state.first === day))) bad('a button waits past the exam', [info, day, w]);
+          if (again) answer(c.id, day, 1); else if (d < days - 1) { const s = X.stateOf([...(progress.get(c.id) || []), [++time, 'd', 'z', day, g, 'flashcards', 1]]); if (X.daysBetween(day, X.dueWith(exam, c.id, s)) !== w[g]) bad('the button and the schedule disagree', [info, day, w, s]); }
+          answer(c.id, day, g); if (d >= days - 7) out.lastWeek++; if (d === days - 1) out.lastDay++;
         });
         if (go(day).fresh + p.fresh > e.perDay) bad('more than a day\'s new cards', info);
       }
       const left = count - progress.size; if (left > late) bad('not started before the exam', [info, left, late]);
+      for (const [, log] of progress) { const s = X.stateOf(log); if (X.daysBetween(s.day, exam) > 7) out.held++; else if (s.first === s.day && s.day < X.addDays(exam, -1)) out.held++; }
       const on = go(exam); if (on.exams.size) bad('still pacing on the exam day', info);
       out.decks++; out.cards += count; out.cannot += late; if (easy) { out.easy++; out.easyLate += early; }
     }
@@ -230,7 +234,9 @@ suite(__filename, async ({ browser, url, step }) => {
   await A.evaluate(async () => { at('2027-03-10T12:00'); await S.save([{ type: 'deck', ref: 'near', set: { name: 'Near', examDate: '2027-03-15' } }]); });
   await A.open('deck/near'); await A.see('No cards in it to study yet.'); await A.gone('Every card has been started'); await A.evaluate(() => S.save([0, 1, 2, 3, 4, 5].map(i => ({ type: 'item', ref: 'n' + i, set: { deck: 'near', layout: 'basic', fields: { front: { text: 'n' + i }, back: { text: 'a' } } } }))));
   await A.evaluate(async () => { for (const i of [0, 1, 2]) await S.review('n' + i + '/forward', 3, 'flashcards'); }); await A.open(''); await A.open('deck/near'); await A.see('3 cards not started yet. Today has room for all of them.'); await A.see('less than a week away'); await A.gone('raised from');
-  await A.evaluate(() => { [...document.querySelectorAll('button')].find(b => /^Review \d/.test(b.textContent)).click(); }); await A.until(() => document.querySelector('main').dataset.screen === 'study/near'); await A.tap('End review'); await A.until(() => document.querySelector('main').dataset.screen === 'deck/near'); await A.evaluate(() => S.remove('deck', 'near'));
+  await A.evaluate(() => { [...document.querySelectorAll('button')].find(b => /^Review \d/.test(b.textContent)).click(); }); await A.until(() => document.querySelector('main').dataset.screen === 'study/near'); await wait(230); await A.tap('Show answer'); { const w = await A.evaluate(() => [...document.querySelectorAll('.grades span')].map(e => parseInt(e.textContent))); assert(w.slice(1).every(n => n >= 1 && n <= 4), 'waits past the exam: ' + w); }
+  await A.evaluate(() => { at('2027-03-14T12:00'); location.hash = '#/'; }); await A.until(() => document.querySelector('main').dataset.screen === ''); await A.open('study/near'); await wait(230); await A.tap('Show answer'); assert.deepEqual(await A.evaluate(() => [...document.querySelectorAll('.grades span')].map(e => e.textContent)), ['today', 'after exam', 'after exam', 'after exam']); await shot(A, 'after-exam');
+  await A.tap('End review'); await A.until(() => document.querySelector('main').dataset.screen === 'deck/near'); await A.evaluate(() => S.remove('deck', 'near'));
   step('an empty deck, and an exam less than a week away, are described correctly; ending a deck\'s review returns to it');
   step('an exam date can be set, moved past and cleared; the deck and Today say when it raises the limit');
 

@@ -10,7 +10,7 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 |---|---|---|
 | `deck` | a deck | `name`, `parent` (the deck it is in, if any), `subject`, `examDate`, `newPerDay` (5 if missing), `oneBlankADay` (on unless `false`), `deleted` |
 | `layout` | a deck's own fields, and which combinations become cards | `name`, `deck`, `fields`, `cards`, `deleted` |
-| `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `deleted` |
+| `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `reverseOff` (the reverse card is in the Trash), `deleted` |
 | `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null` |
 | `settings` | `main` | nothing yet |
 | `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms` |
@@ -27,6 +27,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Reviews are all kept.** When a card is next due is worked out from its reviews, not stored as fact.
 - **Deleting moves to the Trash.** It sets `deleted`, and nothing is removed. `trash()` lists what was deleted and `restore()` brings it back with its reviews.
 - **Deleted on one device, edited on another:** it stays deleted, whichever came last, and the deleted copy keeps the edit.
+- **Changing both directions to one way** asks first, then lists the reverse card in the Trash. No review is touched; restoring it makes the entry both directions again.
 - **Decks inside decks:** any deck can hold cards, other decks, or both. Only `parent` says so; moving a deck changes that one key, and no card is touched. A deck without it is at the top. If two devices move decks into each other, the one with the lowest id is shown at the top, the same on every device. A parent that has not arrived yet counts as the top.
 - **Limits and exam dates** belong to the cards directly in a deck. Studying a deck includes every deck inside it, each with its own rules.
 - **Deleting a deck with decks inside** hides them all without marking them. A deck restored while the one around it is still deleted goes to the top.
@@ -54,6 +55,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 - **Exam dates:** the goal is to start every card a week before the exam and use that week for review.
   - The deck's limit is the normal pace. It rises, to at most double, when that is needed to keep the last week free. It goes higher only if cards would otherwise miss the exam altogether. The app says when it has raised it.
   - A passage gets more than one new blank a day only if it would run out of days. The two directions of a card always stay apart; if one cannot start in time, the deck says so.
+  - A review that would fall on the exam day or later is brought forward into the last week before it (`dueWith` in `schedule.js`), spread out, and the grade buttons show that. One last look per card: once reviewed in that week, it waits until after the exam, unless that was the day it was learned. It is worked out, never stored, so moving or clearing the date brings the card's own schedule back.
   - Pacing stops on the exam day. A limit of 0 keeps new cards off, exam or not.
   - Nothing about the pace is stored: it is worked out each day from the date and what is left.
 - **Exams close together** (each at most 14 days from the next) are added up on the Today screen. It warns when they come to more than 30 new cards a day and at least a quarter above those decks' own limits.

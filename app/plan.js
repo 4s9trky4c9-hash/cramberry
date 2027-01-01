@@ -1,6 +1,6 @@
 // Chooses what to study today. No screen and no storage here.
 import { BUILT_IN, cardsOf } from './cards.js';
-import { stateOf, recall, daysBetween } from './schedule.js';
+import { stateOf, recall, daysBetween, dueWith } from './schedule.js';
 
 // ---- Each deck's rules ----
 // Suggestions for a new deck's daily limit. Only the number is stored, never which one was picked.
@@ -73,7 +73,7 @@ export function plan({ items, layouts, progress, paused = new Map(), today, rule
       const state = stateOf(progress.get(card.id));
       if (state?.first === today) began++;
       if (!state) freshHere.push({ id: card.id, item, card, state });
-      else if (state.due <= today) dueHere.push({ id: card.id, item, card, state, r: recall(state.s, Math.max(0, daysBetween(state.day, today))) });
+      else if (dueWith(rule.exam, card.id, state, today) <= today) dueHere.push({ id: card.id, item, card, state, r: recall(state.s, Math.max(0, daysBetween(state.day, today))) });
     }
     more(unstarted, item.deck, freshHere.length);
     // One card per entry a day, so one side or blank does not give away another. Only a card already

@@ -123,7 +123,7 @@ export async function deckForm(id, parent) {
     h('datalist', { id: 'subjects' }, [...new Set(decks.map(d => d.subject).filter(Boolean))].map(s => h('option', { value: s }))),
     field('New cards a day', limit), presets, decks.length > 0 && h('p', { className: 'dim' }, 'This number and the exam date are for cards directly in this deck. Decks inside it have their own.'),
     field('Exam date (optional)', exam),
-    h('p', { className: 'dim' }, `With a date, new cards speed up if needed, so that all are started ${REVIEW_DAYS} days before the exam. Cards added later still start before it.`),
+    h('p', { className: 'dim' }, `With a date, new cards speed up if needed, so that all are started ${REVIEW_DAYS} days before the exam. Cards added later still start before it. Every card also gets a last look in the week before the exam, so expect more reviews then.`),
     h('label', { className: 'tick' }, apart, 'One blank per passage a day'),
     h('p', { className: 'dim' }, 'On: a passage takes a day for each blank, so no blank gives away another. Off: all its blanks can come up on the same day, within the daily limit. Close to an exam, a passage gets more blanks a day if it would run out of days.'));
   const ok = button('Save deck', save, true);

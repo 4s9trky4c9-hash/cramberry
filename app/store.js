@@ -168,12 +168,16 @@ export const stateOf = card => tx(['records'], 'readonly', async s => scheduleOf
 // ---- Trash ----
 
 export const remove = (type, ref) => save([{ type, ref, set: { deleted: true } }]);
+// An entry changed from both directions to one way: its reverse card is listed in the Trash by itself.
+export const REVERSE = 'reverse';
 // What was deleted, newest first: [{ type, record, deletedAt, items, decks }]. "record" holds the latest
 // content, including edits another device made without knowing about the deletion.
 // "items" and "decks" are how many went with a deleted deck; they are not listed one by one.
 export const trash = () => tx(['records'], 'readonly', async s => {
   const rows = await req(s.getAll()), out = [], decks = rows.filter(r => r.type === 'deck').map(flat), up = ups(decks), own = new Set(decks.filter(d => d.deleted).map(d => d.id));
+  const studied = new Set(rows.filter(r => r.type === 'progress').map(r => r.id)), off = gone(decks);
   for (const r of rows) {
+    if (r.type === 'item' && !r.values.deleted && !off.has(r.values.deck) && r.values.layout === 'basic' && (r.values.reverseOff || studied.has(r.id + '/backward'))) out.push({ type: REVERSE, record: flat(r), deletedAt: r.stamps.layout.at, items: 0, decks: 0 });
     if (!r.values.deleted) continue;
     const inside = r.type === 'deck' ? within(up, [r.id], own) : new Set();
     const items = inside.size && rows.filter(i => i.type === 'item' && inside.has(i.values.deck) && !i.values.deleted).length;
@@ -184,6 +188,10 @@ export const trash = () => tx(['records'], 'readonly', async s => {
 // Brings something back with its latest content, reviews and pauses.
 // An item whose deck is also deleted needs a deck to go to. A deck like that goes to the top of the library.
 export async function restore(type, ref, deck) {
+  if (type === REVERSE) {
+    const item = await find('item', ref); if (!item || item.deleted || item.layout !== 'basic') throw new Error('That is not in the Trash');
+    return save([{ type: 'item', ref, set: { layout: 'both', reverseOff: false } }]);
+  }
   if (!(await find(type, ref))?.deleted) throw new Error('That is not in the Trash');
   const set = { deleted: false }, decks = await everyDeck(), off = gone(decks);
   if (type === 'deck' && off.has(ups(decks).get(ref))) set.parent = null;
