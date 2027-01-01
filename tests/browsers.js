@@ -13,7 +13,7 @@ async function chromium() {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-')); let c;
       const start = async () => { c = await require('playwright').chromium.launchPersistentContext(dir, { timezoneId: timezone, viewport: { width, height }, hasTouch: touch, isMobile: touch }); if (init) await c.addInitScript(init); };
       await start();
-      const wrap = p => ({ goto: u => p.goto(u), evaluate: async (fn, arg) => answer(await p.evaluate(s => new Function(s)(), ask(fn, arg))), shot: f => p.screenshot({ path: f, fullPage: true }), click: (x, y, n = 1) => p.mouse.click(x, y, { clickCount: n }), touch: (x, y) => p.touchscreen.tap(x, y),
+      const lines = new Map(), wrap = p => ({ fingers: async (type, points) => { if (!lines.has(p)) lines.set(p, await c.newCDPSession(p)); const line = lines.get(p); await line.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id = 0]) => ({ x, y, id })) }); }, goto: u => p.goto(u), evaluate: async (fn, arg) => answer(await p.evaluate(s => new Function(s)(), ask(fn, arg))), shot: f => p.screenshot({ path: f, fullPage: true }), click: (x, y, n = 1) => p.mouse.click(x, y, { clickCount: n }), touch: (x, y) => p.touchscreen.tap(x, y),
         drag: async (a, b) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(...b, { steps: 8 }); await p.mouse.up(); }, key: k => p.keyboard.press(k) });
       return { tab: async () => wrap(await c.newPage()), restart: async () => { await c.close(); await start(); }, close: async () => { await c.close(); await clear(dir); } };
     },

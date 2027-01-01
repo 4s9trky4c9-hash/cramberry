@@ -1,0 +1,111 @@
+// Tests answering flashcards with a finger, and Undo.
+// Chromium gets real touches. WebKitGTK has no touch screen here, so there the page is handed the same pointer events
+// that a finger makes: that checks our own code, but not how Safari itself tells a swipe from a scroll.
+// Usage: node tests/swipe.js [chromium|webkit]
+const { suite, wait } = require('./browsers.js'), assert = require('assert');
+suite(__filename, async ({ browser, url, step }) => {
+  const init = coarse => `window.bad = []; window.confirm = () => true; addEventListener('error', e => bad.push(e.message)); addEventListener('unhandledrejection', e => bad.push(String(e.reason))); addEventListener('securitypolicyviolation', e => bad.push('blocked ' + e.blockedURI));
+    addEventListener('beforeunload', e => e.stopImmediatePropagation(), true);
+    { const real = matchMedia.bind(window); window.matchMedia = q => q.includes('coarse') ? { matches: ${coarse} } : q.includes('reduced-motion') && window.calm ? { matches: true } : real(q); }`;
+  const device = async ({ touch = true, ...o } = {}) => {
+    const d = await browser.device({ init: init(touch), width: touch ? 390 : 1100, height: touch ? 800 : 800, touch, ...o }); let p;
+    const start = async () => { const t = await d.tab(); if (p) for (const k of ['goto', 'evaluate', 'shot', 'fingers', 'key']) p[k] = t[k]; else p = t; await p.goto(url); await load(); };
+    const load = () => p.evaluate(async () => { for (const [k, f] of [['S', 'store'], ['X', 'schedule'], ['F', 'format'], ['B', 'backup']]) window[k] = await import(`/app/${f}.js`); });
+    await start();
+    const until = async (fn, arg) => { for (let i = 0; i < 125; i++) { if (await p.evaluate(fn, arg)) return; await wait(40); } throw new Error('Waited too long for ' + fn + ' ' + JSON.stringify(arg) + '. Screen: ' + await p.evaluate(() => location.hash + ' ' + document.body.innerText)); };
+    // Fingers: [[x, y, id], …] are all that are on the screen now.
+    let down = new Map();
+    const put = async (type, points) => {
+      if (p.fingers) return p.fingers(type, points);
+      const now = new Map(points.map(([x, y, id = 0]) => [id, [x, y]])), send = (name, id, [x, y]) => p.evaluate(([name, id, x, y]) => { const t = window.held ||= {}; if (name === 'pointerdown') t[id] = document.elementFromPoint(x, y) || document.body; const e = t[id]; if (e) e.dispatchEvent(new PointerEvent(name, { pointerId: id + 5, pointerType: 'touch', isPrimary: id === 0, clientX: x, clientY: y, bubbles: true, cancelable: true })); }, [name, id, x, y]);
+      for (const [id, at] of down) if (!now.has(id)) await send(type === 'touchCancel' ? 'pointercancel' : 'pointerup', id, at);
+      for (const [id, at] of now) await send(down.has(id) ? 'pointermove' : 'pointerdown', id, at);
+      down = now;
+    };
+    // pause: how long between steps, so a slow drag is no flick.
+    const swipe = async (from, to, { steps = 8, pause = 30, lift = true } = {}) => {
+      await put('touchStart', [from]); for (let i = 1; i <= steps; i++) { await put('touchMove', [[from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps]]); await wait(pause); }
+      if (lift) { if (pause > 20) await wait(120); await put('touchEnd', []); }
+    };
+    return Object.assign(p, { d, load, until, put, swipe, see: t => until(t => document.body.innerText.includes(t), t), has: t => p.evaluate(t => document.body.innerText.includes(t), t),
+      open: async s => { await p.evaluate(s => { location.hash = '#/' + s; }, s); await until(s => document.querySelector('main').dataset.screen === s, s); },
+      tap: t => p.evaluate(t => { const b = [...document.querySelectorAll('button, a')].find(b => b.offsetParent && (b.textContent.trim() === t || b.getAttribute('aria-label') === t)); if (!b) throw new Error('No button ' + t); b.click(); }, t),
+      again: async () => { await d.restart(); await start(); }, // the app closed and opened again
+      show: async () => { await until(() => document.querySelector('.foot .main')); await wait(230); await p.evaluate(() => document.querySelector('.foot .main').click()); await until(() => document.querySelector('.sides')); await wait(230); },
+      shift: () => p.evaluate(() => { const t = document.querySelector('.flash').style.transform; return t ? parseFloat(t.slice(11)) : 0; }),
+      reviews: () => p.evaluate(async () => (await S.allChanges()).filter(e => e.type === 'review').map(e => [e.card.split('/')[0], e.grade, e.mode])),
+      due: c => p.evaluate(async c => { const s = await S.stateOf(c + '/forward'); return s && X.daysBetween(F.studyDay(), s.due); }, c),
+      card: () => p.evaluate(() => document.querySelector('.front')?.innerText.trim().split(' ')[0]) });
+  };
+  const A = await device(), L = [330, 400], M = [195, 400], R = [60, 400], W = browser.name.startsWith('WebKit');
+  await A.evaluate(() => { const item = (ref, deck, back) => ({ type: 'item', ref, set: { deck, layout: 'basic', fields: { front: { text: ref }, back: { text: back || 'answer ' + ref } } } });
+    return S.save([...['es', 'two', 'long', 'mix'].map(d => ({ type: 'deck', ref: d, set: { name: d } })), ...['a1', 'a2', 'a3', 'a4'].map(r => item(r, 'es')), item('b1', 'two'), item('l1', 'long', 'word '.repeat(900))]); });
+
+  // ---- What is on the screen ----
+  await A.open('study/es'); await A.see('1 of 4'); const first = await A.card(); assert(!await A.evaluate(() => document.querySelector('.sides, .grades')));
+  // Before the answer, the card only gives a little and comes back.
+  await A.swipe(R, L, { lift: false }); assert(await A.shift() > 20 && await A.shift() < 90); assert.equal(await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await A.put('touchEnd', []); await wait(450); assert.deepEqual([await A.shift(), await A.evaluate(() => !document.querySelector('.sides')), await A.reviews()], [0, true, []]);
+  // A tap shows the answer.
+  if (A.fingers) { await A.put('touchStart', [M]); await A.put('touchEnd', []); } else await A.evaluate(() => document.querySelector('.flash').click());
+  await A.until(() => document.querySelector('.sides')); await wait(230);
+  const sides = await A.evaluate(() => [...document.querySelectorAll('.sides button')].map(b => ({ text: b.textContent, said: [...b.children].filter(x => x.getAttribute('aria-hidden') !== 'true').map(x => x.textContent).join(''), h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width })));
+  assert.deepEqual(sides.map(s => s.text), ['←Didn’t know · today', 'Knew it · 2 days→']); assert.deepEqual(sides.map(s => s.said), ['Didn’t know · today', 'Knew it · 2 days']); assert(sides.every(s => s.h >= 44 && s.w >= 44));
+  assert(!await A.has('Hard') && !await A.has('Easy') && !await A.evaluate(() => document.querySelector('.grades'))); step('a tap shows the answer, a drag before it springs back, and one line with the real waits replaces the four buttons');
+
+  // ---- What does not count ----
+  const nothing = async what => { await wait(450); assert.deepEqual([await A.shift(), await A.reviews()], [0, []], what); assert(await A.evaluate(() => document.querySelector('.sides') && [...document.querySelectorAll('.tag')].every(t => t.style.opacity === '0' || !t.style.opacity)), what); };
+  await A.swipe(M, [245, 400]); await nothing('a short drag');
+  await A.swipe([200, 300], [210, 560], { pause: 12 }); await nothing('up and down');
+  await A.swipe([8, 400], [300, 400], { pause: 8 }); await nothing('from the left edge'); await A.swipe([384, 400], [90, 400], { pause: 8 }); await nothing('from the right edge');
+  await A.swipe(R, L, { lift: false }); assert(await A.shift() > 200); await A.put('touchStart', [[...L, 0], [200, 600, 1]]); await A.put('touchMove', [[380, 400, 0], [210, 600, 1]]); await A.put('touchEnd', []); await nothing('a second finger');
+  await A.swipe(R, L, { lift: false }); await A.put('touchCancel', []); await nothing('a cancelled touch');
+  await A.swipe(R, L, { lift: false }); for (const x of [250, 180, 110]) { await A.put('touchMove', [[x, 400]]); await wait(15); } await A.put('touchEnd', []); await nothing('pushed out and quickly back');
+  step('a short drag, a scroll, an edge start, a second finger, a cancelled touch and a change of mind save nothing');
+
+  // ---- What does ----
+  await A.swipe(R, L, { lift: false }); assert.deepEqual(await A.evaluate(() => [...document.querySelectorAll('.tag')].map(t => [t.textContent, Number(t.style.opacity || 0), t.getAttribute('aria-hidden')])), [['Didn’t know', 0, 'true'], ['Knew it', 1, 'true']]); assert.equal(await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await wait(120); await A.put('touchEnd', []);
+  await A.see('2 of 4'); assert.deepEqual([await A.reviews(), await A.due(first)], [[[first, 3, 'flashcards']], 2]); await A.see('Last card: knew it'); await A.see('Undo');
+  await A.show(); const second = await A.card(); await A.swipe(L, R); await A.see('3 of 5'); assert.deepEqual([(await A.reviews())[1], await A.due(second)], [[second, 1, 'flashcards'], 0]); step('right is Good and left is Again, each with the wait it showed, and a missed card comes back');
+  // A quick, short flick counts as well. Two quick ones never answer two cards.
+  await A.show(); const third = await A.card(); await A.swipe(M, [285, 400], { steps: 3, pause: 1 }); await A.swipe(R, L, { steps: 3, pause: 1 }); await wait(600); assert.equal((await A.reviews()).length, 3); assert.deepEqual((await A.reviews())[2], [third, 3, 'flashcards']); await A.see('4 of 5');
+  await A.show(); const fourth = await A.card(); await A.tap('←Didn’t know · today'); await A.see('5 of 6'); assert.deepEqual((await A.reviews())[3], [fourth, 1, 'flashcards']); step('a quick flick counts, a fast double swipe answers one card, and the line can be tapped');
+
+  // ---- Undo ----
+  const counter = () => A.evaluate(() => S.local.get('reviewing')); assert.deepEqual([(await counter()).done, (await counter()).turns], [2, 4]);
+  await A.tap('Undo'); await A.see('4 of 5'); await A.until(() => document.querySelector('.sides')); assert.deepEqual([await A.card(), await A.due(fourth), (await counter()).done, (await counter()).turns], [fourth, null, 2, 3]); assert.equal((await A.reviews()).length, 4, 'the review stays stored'); assert(!await A.has('Undo'));
+  await A.again(); await A.open('study/es'); await A.see('4 of 5'); assert.equal(await A.due(fourth), null); assert.equal(await A.evaluate(async () => (await S.progress()).size), 3); step('Undo brings back the card, its schedule and the counter, keeps the review, and holds after the app is closed');
+  // The last card of a review, and closing the app at once.
+  await A.open('study/two'); await A.show(); await A.swipe(R, L); await A.see('Done for today'); await A.tap('Undo'); await A.see('1 of 1'); await A.until(() => document.querySelector('.sides')); await wait(230); assert.equal(await A.due('b1'), null);
+  await A.swipe(R, L, { lift: false }); await wait(120); await A.put('touchEnd', []); await A.until(async () => (await S.stateOf('b1/forward')) != null); await A.again(); assert.equal(await A.due('b1'), 2); await A.open('study/two'); await A.see('You reviewed 1 card.'); step('Undo after the last card, and an answer is kept when the app is closed right after it');
+  // An answer given after Undo counts; undoing an older one leaves the others.
+  const more = await A.evaluate(async () => { const id = (await S.review('z/forward', 3, 'flashcards', 5))[0].id, one = (await S.stateOf('z/forward')).due; const two = (await S.review('z/forward', 1, 'flashcards', 5))[0].id; await S.undoReview('z/forward', two); const back = (await S.stateOf('z/forward')).due === one; await S.undoReview('z/forward', two); await S.undoReview('z/forward', id); const all = await S.allChanges(), list = all.filter(e => e.ref === 'z/forward');
+    // The same changes, in any order, come to the same thing. An undo can come first.
+    const move = async l => { for (const e of l) await S.merge([{ ...e, id: 'm' + e.id.slice(1), ref: 'y/forward', ...(e.card && { card: 'y/forward' }), ...(e.review && { review: 'm' + e.review.slice(1) }) }]); }; await move([...list].reverse()); const early = [await S.stateOf('y/forward'), (await S.progress()).has('y/forward')];
+    return { back, none: await S.stateOf('z/forward'), early, kept: list.filter(e => e.type === 'review').length, bad: [{ review: 5 }, {}].map(x => F.problem({ v: 1, id: 'q', type: 'undo', ref: 'z/forward', device: 'd', time: 5, at: 5, ...x })) }; });
+  assert.deepEqual(more, { back: true, none: null, early: [null, false], kept: 2, bad: ['bad undo', 'bad undo'] });
+  // A second device, by way of everything that sync and backups carry.
+  const all = await A.evaluate(() => S.allChanges()), sum = p => p.evaluate(async () => JSON.stringify([...await S.progress()].sort())), B = W ? null : await device({ touch: false });
+  if (B) { await B.evaluate(l => S.merge(l.reverse(), true), all); assert.equal(await sum(B), await sum(A)); }
+  step('undo and review can arrive in any order, and another device comes to the same schedule');
+
+  // ---- Saving fails ----
+  await A.open('study/es'); await A.show(); const held = await A.card(), count = (await A.reviews()).length; await A.evaluate(() => { window.real = IDBObjectStore.prototype.add; IDBObjectStore.prototype.add = () => { throw new Error('The storage is full'); }; });
+  await A.swipe(R, L); await A.see('The storage is full'); await wait(450); assert.deepEqual([await A.shift(), await A.card(), (await A.reviews()).length, await A.evaluate(() => !!document.querySelector('.sides'))], [0, held, count, true]); await A.evaluate(() => { IDBObjectStore.prototype.add = real; });
+  await A.evaluate(() => { window.calm = true; }); await A.swipe(L, R); await A.see('2 of 3'); assert.equal((await A.reviews()).length, count + 1); await A.evaluate(() => { window.calm = false; }); step('if saving fails the card comes back and can be swiped again; less motion works too');
+
+  // ---- Long cards, pictures, practice ----
+  await A.open('study/long'); await A.show(); await A.evaluate(() => scrollTo(0, 0));
+  if (A.fingers) { await A.swipe([200, 600], [205, 200], { pause: 12 }); await A.until(() => scrollY > 150); assert.equal(await A.due('l1'), null); } else await A.evaluate(() => scrollTo(0, 1200));
+  await A.evaluate(() => scrollTo(0, 1200)); await wait(200); await A.swipe(R, L, { lift: false }); assert(await A.evaluate(() => { const b = document.querySelector('.tag.yes').getBoundingClientRect(); return b.top > 0 && b.bottom < innerHeight; }), 'the words are in sight'); await wait(120); await A.put('touchEnd', []); await A.see('Done for today'); assert.equal(await A.due('l1'), 2); step('a long card scrolls, and can be swiped from the middle');
+  await A.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; c.getContext('2d').fillRect(0, 0, 400, 300); const data = await (await new Promise(r => c.toBlob(r))).arrayBuffer(), id = await S.addMedia('image/png', data); await S.save([{ type: 'item', ref: 'p1', set: { deck: 'mix', layout: 'basic', fields: { front: { text: 'p1' }, back: { text: '', image: id } } } }]); });
+  await A.open('study/mix'); await A.show(); await A.until(() => document.querySelector('.reply .pic')?.complete); const pic = await A.evaluate(() => { const r = document.querySelector('.reply .pic').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }); await A.swipe(pic, [pic[0] + 250, pic[1]]); await A.see('Done for today'); assert.equal(await A.due('p1'), 2); step('a swipe that starts on a picture');
+  const before = await A.due('p1'); await A.open('practice/' + encodeURIComponent('p1/forward+b1/forward@library')); await A.show(); assert.deepEqual(await A.evaluate(() => [...document.querySelectorAll('.sides button')].map(b => b.textContent)), ['←Missed it', 'Got it→']); await A.see('Extra practice.');
+  await A.swipe(L, R); await A.see('2 of 3'); await A.see('Undo'); await A.tap('Undo'); await A.see('1 of 2'); await A.until(() => document.querySelector('.sides')); await wait(230); await A.swipe(R, L); await A.see('2 of 2'); assert.deepEqual((await A.reviews()).slice(-2), [['p1', 1, 'practice'], ['p1', 3, 'practice']]); assert.equal(await A.due('p1'), before); step('extra practice: Missed it and Got it, with Undo, and no schedule changes');
+  assert.deepEqual(await A.evaluate(() => bad), []); await A.d.close();
+
+  // ---- On a computer ----
+  const C = B || await device({ touch: false }); await C.evaluate(() => S.save([{ type: 'deck', ref: 'pc', set: { name: 'pc' } }, ...['c1', 'c2'].map(ref => ({ type: 'item', ref, set: { deck: 'pc', layout: 'basic', fields: { front: { text: ref }, back: { text: 'x' } } } }))]));
+  await C.open('study/pc'); await wait(260); await C.tap('Show answer'); await C.see('How well did you know it?'); assert.deepEqual(await C.evaluate(() => [[...document.querySelectorAll('.grades strong')].map(x => x.textContent), !!document.querySelector('.sides, .tag, .loose')]), [['Again', 'Hard', 'Good', 'Easy'], false]);
+  await wait(230); await C.drag([300, 300], [800, 300]); await wait(300); assert(await C.evaluate(() => !!document.querySelector('.grades'))); const n = (await C.reviews()).length; await C.key('2'); await C.see('2 of 2'); assert(!await C.has('Undo')); assert.equal((await C.reviews()).at(-1)[1], 2); assert.equal((await C.reviews()).length, n + 1); step('a computer keeps the four buttons and keys 1 to 4, and a mouse drag does nothing');
+  assert.deepEqual(await C.evaluate(() => bad), []); await C.d.close();
+});

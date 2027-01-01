@@ -111,6 +111,9 @@ suite(__filename, async ({ browser, url, extra, step }) => {
   await A.sync(); await B.sync(); assert.equal(sb.rows.size, before + 2); assert.deepEqual(await state(A), await state(B));
   assert.equal((await A.evaluate(() => S.history('review', 'i1/forward'))).length, 4);
   step('both offline: all 4 reviews kept, one file per device even when they save at once, nothing sent twice');
+  // Undo travels too, and the review it is about stays on both.
+  const due = p => p.evaluate(async () => (await S.stateOf('undo1/forward'))?.due || null); await A.evaluate(async () => { await S.save([{ type: 'item', ref: 'undo1', set: { deck: 'd1', layout: 'basic', fields: { front: { text: 'u' }, back: { text: 'v' } } } }]); window.first = (await S.review('undo1/forward', 1, 'flashcards'))[0].id; });
+  await A.sync(); await B.sync(); assert(await due(B)); await A.evaluate(() => S.undoReview('undo1/forward', first)); await A.sync(); await B.sync(); assert.deepEqual([await due(A), await due(B), (await B.evaluate(() => S.history('review', 'undo1/forward'))).length], [null, null, 1]); assert.deepEqual(await state(A), await state(B)); step('an undone answer stops counting on the other device too');
   assert.equal((await B.evaluate(() => S.trash()))[0].record.notes, 'edited while deleted elsewhere'); await B.evaluate(() => S.restore('item', 'i1')); await B.sync(); await A.sync();
   assert.equal((await A.evaluate(() => S.find('item', 'i1'))).deleted, false); step('deleted on one device, edited on the other: the edit is in the Trash copy, and restoring syncs');
   await edit(A, 'i1', { notes: 'lost reply' }); sb.loseReply = 1; await assert.rejects(A.sync(), /Could not reach/); sb.offline.clear();

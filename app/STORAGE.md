@@ -14,6 +14,7 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 | `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null`; `mixOut`: left out of the daily mix |
 | `settings` | `main` | `goalMinutes` (10 if missing, 0 for no goal) |
 | `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms`, `said` (what was typed, if it was not right) |
+| `undo` | one answer that should not count | `review`: the id of that review |
 
 `day` is the study day, which runs from 4 a.m. to 4 a.m. in the device's own time zone.
 
@@ -25,6 +26,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 - **Two devices edit the same thing:** the latest edit wins, key by key, and older versions are kept. All of an item's `fields` count as one key, so its front and back are never mixed from two versions. Editing text on one device while moving or pausing the card on another keeps both.
 - **Reviews are all kept.** When a card is next due is worked out from its reviews, not stored as fact.
+- **Undoing an answer** adds an `undo` change. The review it names stays stored, synced and in backups, but no longer counts anywhere. The two can arrive in either order. A version of the app from before this keeps the `undo` and passes it on, but goes on counting the review until it is updated.
 - **Deleting moves to the Trash.** It sets `deleted`, and nothing is removed. `trash()` lists what was deleted and `restore()` brings it back with its reviews.
 - **Deleted on one device, edited on another:** it stays deleted, whichever came last, and the deleted copy keeps the edit.
 - **Changing both directions to one way** asks first, then lists the reverse card in the Trash. No review is touched; restoring it makes the entry both directions again.
@@ -59,6 +61,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Replacing or removing a picture never erases the old one, because older versions of the card still name it.
 - **Import cards** (`import.js`): `#/import`, or `#/import/<deck>` to start with an area or folder chosen. `importLink(deck)` is the way in, and can go on any screen. Pasted text is one card on each line, split at the first tab, comma or chosen mark.
 - **Review counter:** counts turns, so a missed card adds one. How far a review is stays on the device (`reviewing`) until it is done or the study day ends, so a reload goes on counting.
+- **On a touch screen** a flashcard is pushed aside (`swipe.js`): right is Good (3), left is Again (1), and there is no Hard or Easy. The answer is saved as the finger lifts, before the card has left. Undo is offered for the last answer only, until the next one. With a mouse, the four buttons and keys 1 to 4 stay.
 - **Before an exam** a better grade never brings a card back sooner than a worse one would have (`less` in `schedule.js`). Test for this and other faults found in use: `node tests/round2.js`.
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.

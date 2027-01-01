@@ -1,6 +1,6 @@
-// Runs all eleven test suites, a few at a time. Run it before every push. Usage: node tests/all.js
+// Runs all twelve test suites, a few at a time. Run it before every push. Usage: node tests/all.js
 const { spawn } = require('child_process'), path = require('path');
-const jobs = [['install', 'webkit'], ['install', 'chromium'], ['study', 'webkit'], ['study', 'chromium'], ['cards', 'webkit'], ['cards', 'chromium'], ['progress', 'webkit'], ['progress', 'chromium'], ['places', 'webkit'], ['places', 'chromium'], ['round2', 'webkit'], ['round2', 'chromium'], ['pictures', 'webkit'], ['pictures', 'chromium'], ['play', 'webkit'], ['play', 'chromium'], ['sync', 'webkit'], ['sync', 'chromium'], ['storage', 'webkit'], ['storage', 'chromium'], ['e2e']];
+const jobs = [['install', 'webkit'], ['install', 'chromium'], ['study', 'webkit'], ['study', 'chromium'], ['cards', 'webkit'], ['cards', 'chromium'], ['progress', 'webkit'], ['progress', 'chromium'], ['places', 'webkit'], ['places', 'chromium'], ['round2', 'webkit'], ['round2', 'chromium'], ['swipe', 'webkit'], ['swipe', 'chromium'], ['pictures', 'webkit'], ['pictures', 'chromium'], ['play', 'webkit'], ['play', 'chromium'], ['sync', 'webkit'], ['sync', 'chromium'], ['storage', 'webkit'], ['storage', 'chromium'], ['e2e']];
 let failed = 0; const began = Date.now();
 const run = ([suite, engine]) => new Promise(done => {
   let out = ''; const c = spawn(process.execPath, [path.join(__dirname, suite + '.js'), ...(engine ? [engine] : [])]), stop = setTimeout(() => { out += '\nFAILED  took more than two minutes'; c.kill('SIGKILL'); }, 120000);
@@ -11,4 +11,4 @@ const run = ([suite, engine]) => new Promise(done => {
   });
 });
 const lane = async () => { while (jobs.length) await run(jobs.shift()); };
-Promise.all([lane(), lane(), lane(), lane()]).then(() => { console.log(failed ? `${failed} FAILED. Do not push.` : `All eleven suites passed in ${Math.round((Date.now() - began) / 1000)} s.`); process.exit(failed ? 1 : 0); });
+Promise.all([lane(), lane(), lane(), lane()]).then(() => { console.log(failed ? `${failed} FAILED. Do not push.` : `All twelve suites passed in ${Math.round((Date.now() - began) / 1000)} s.`); process.exit(failed ? 1 : 0); });

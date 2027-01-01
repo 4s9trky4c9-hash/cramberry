@@ -40,8 +40,10 @@ const KEYS = {
 };
 const REVIEW = shape({ card: cardId, grade: whole(1, 4), mode: str(30, 1), day: isDay, ms: maybe(whole(0, 86400000)), said: str(200) }, ['card', 'grade', 'mode', 'day']);
 
+const UNDO = shape({ review: id }, ['review']); // the id of the review that should not count
+
 // Can this version of the app use the change? If not, it is still kept and passed on.
-export const understood = e => e.v === VERSION && (e.type === 'review' || RECORDS.includes(e.type));
+export const understood = e => e.v === VERSION && (e.type === 'review' || e.type === 'undo' || RECORDS.includes(e.type));
 
 // Returns what is wrong with a change, or '' if it is fine.
 export function problem(e) {
@@ -49,6 +51,7 @@ export function problem(e) {
   if (!(id(e.ref) || cardId(e.ref))) return 'bad reference';
   if (!understood(e)) return '';
   if (e.type === 'review') return REVIEW(e) && e.card === e.ref ? '' : 'bad review';
+  if (e.type === 'undo') return UNDO(e) && cardId(e.ref) ? '' : 'bad undo';
   if (e.type === 'card' ? !cardId(e.ref) : !id(e.ref)) return 'bad reference';
   if (!obj(e.set) || !Object.keys(e.set).length || !Object.keys(e.set).every(id)) return `bad ${e.type}`;
   const known = KEYS[e.type];

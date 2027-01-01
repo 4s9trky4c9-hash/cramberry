@@ -7,9 +7,9 @@ export function h(tag, props, ...kids) {
   return e;
 }
 let toastTimer, toastFor;
-export function toast(message, undo) {
+export function toast(message, undo, ms = undo ? 12000 : 6000) {
   $('toast').replaceChildren(message, ...(undo ? [button('Undo', undo)] : []));
-  toastFor = location.hash; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').replaceChildren(), undo ? 12000 : 6000);
+  toastFor = location.hash; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').replaceChildren(), ms);
 }
 // A message belongs to the screen it was shown for, and goes away with it.
 export const clearToast = () => { if (toastFor !== location.hash) $('toast').replaceChildren(); };

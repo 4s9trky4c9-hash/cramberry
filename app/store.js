@@ -1,12 +1,12 @@
 // On-device storage (IndexedDB). The list of changes is the truth and is only ever added to.
 // "records" is the current state worked out from it, and can be rebuilt at any time.
-// Each studied card also has a "progress" record there, listing its reviews.
+// Each studied card also has a "progress" record there, listing its reviews, without the undone ones.
 import { stateOf as scheduleOf } from './schedule.js';
 import { ups, within, gone } from './tree.js';
 import { VERSION, problem, understood, later, studyDay } from './format.js';
 
 const DB = 'cramberry-app'; // the Stage 1 test page uses 'cramberry-test'
-const STATE = 3; // raise when the app learns to use new kinds of change, so older ones get applied
+const STATE = 4; // raise when the app learns to use new kinds of change, so older ones get applied
 const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
 let dbp;
@@ -59,20 +59,22 @@ const tx = async (stores, mode, fn) => run(await open(), stores, mode, fn);
 // Reads all the records involved, updates them in memory, then writes each once.
 async function apply(records, list) {
   list = list.filter(understood);
-  const kind = e => e.type === 'review' ? 'progress' : e.type;
+  const kind = e => e.type === 'review' || e.type === 'undo' ? 'progress' : e.type;
   const now = new Map(list.map(e => [`${kind(e)}:${e.ref}`, { type: kind(e), id: e.ref, values: {}, stamps: {} }]));
   await Promise.all([...now].map(async ([k, r]) => { const old = await req(records.get([r.type, r.id])); if (old) now.set(k, old); }));
   const changed = new Set();
   for (const e of list) {
     const r = now.get(`${kind(e)}:${e.ref}`);
     if (e.type === 'review') { (r.log ||= []).push([e.time, e.device, e.id, e.day, e.grade, e.mode, e.ms ?? null, ...(e.said ? [e.said] : [])]); changed.add(r); continue; }
+    if (e.type === 'undo') { (r.undone ||= []).push(e.review); changed.add(r); continue; }
     const stamp = { time: e.time, device: e.device, id: e.id, at: e.at };
     for (const [k, v] of Object.entries(e.set)) {
       if (Object.hasOwn(r.stamps, k) && later(r.stamps[k], stamp) >= 0) continue;
       r.values[k] = v; r.stamps[k] = stamp; changed.add(r);
     }
   }
-  for (const r of changed) { r.log?.sort((a, b) => later({ time: a[0], device: a[1], id: a[2] }, { time: b[0], device: b[1], id: b[2] })); records.put(r); } // no need to wait: a failed write cancels the whole save
+  // An undo may arrive before the review it is about, so its name is kept.
+  for (const r of changed) { if (r.undone && r.log) r.log = r.log.filter(x => !r.undone.includes(x[2])); r.log?.sort((a, b) => later({ time: a[0], device: a[1], id: a[2] }, { time: b[0], device: b[1], id: b[2] })); records.put(r); } // no need to wait: a failed write cancels the whole save
 }
 const same = (a, b) => {
   if (a === b) return true;
@@ -83,7 +85,8 @@ const same = (a, b) => {
 
 // ---- Saving ----
 
-// Saves one or more changes together: [{ type, ref, set }] or [{ type: 'review', card, grade, mode, ms, said }].
+// Saves one or more changes together: [{ type, ref, set }] or [{ type: 'review', card, grade, mode, ms, said }]
+// or [{ type: 'undo', ref: card, review: id }].
 // Only keys that really changed are recorded, so saving a whole form cannot undo
 // an edit to another key made on another device. Returns the changes recorded.
 let saved = () => {};
@@ -99,6 +102,7 @@ export async function save(changes, files = []) {
     for (const { type, ref, set, ...rest } of changes) {
       const e = { v: VERSION, id: crypto.randomUUID(), type, ref, device, time: Math.max(at, clock + 1), at };
       if (type === 'review') Object.assign(e, { ref: rest.card, card: rest.card, grade: rest.grade, mode: rest.mode, day: studyDay(new Date(at)), ms: rest.ms ?? null, ...(rest.said && { said: rest.said }) });
+      else if (type === 'undo') e.review = rest.review;
       else {
         const now = (await req(records.get([type, ref])))?.values || {};
         e.set = Object.fromEntries(Object.entries(set).filter(([k, v]) => !(Object.hasOwn(now, k) && same(now[k], v))));
@@ -116,6 +120,8 @@ export async function save(changes, files = []) {
   if (done.length) saved();
   return done;
 }
+// Says that a review should not count. The review itself stays stored.
+export const undoReview = (card, id) => save([{ type: 'undo', ref: card, review: id }]);
 export const review = (card, grade, mode, ms, said) => save([{ type: 'review', card, grade, mode, ms, said }]);
 
 // Adds changes from another device or a backup. Never alters or removes one that is here.
@@ -166,7 +172,7 @@ export const itemsIn = deck => tx(['records'], 'readonly', async s => live(newes
 export const layouts = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('layout'))).map(r => [r.id, flat(r)])));
 
 // Every studied card's reviews, oldest first: card id -> [[time, device, id, day, grade, mode, ms, what was typed if it was wrong]].
-export const progress = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('progress'))).map(r => [r.id, r.log])));
+export const progress = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('progress'))).filter(r => r.log?.length).map(r => [r.id, r.log])));
 export const stateOf = card => tx(['records'], 'readonly', async s => scheduleOf((await req(s.get(['progress', card])))?.log));
 
 // ---- Trash ----
