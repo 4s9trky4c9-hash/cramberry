@@ -41,6 +41,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 `app.js` picks the screen, `mix.js` has the Today screen, `decks.js` has the library and decks, `trash.js` the Trash, `editor.js` quick add and "Edit card", `add.js` "Add cards", `form.js` the pieces those two share, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
 
 - **Adding several cards:** the list is saved all at once. Until then it is kept on that device only (`adding`), so closing the app loses nothing; saving, or leaving without saving, clears it. The deck, kind, source and tags are for the whole list, an example or a note for one card.
+- **One deck** (`deckScreen` in `decks.js`): each deck inside has a berry that ripens as on the progress page, from everything in it. A pale bud means nothing in it has been studied.
 - **The progress page** ("Bush"): `stats.js` does the sums, `progress.js` shows them. Test: `node tests/progress.js`.
   - Everything is worked out on the device from the reviews. Nothing about it is stored or sent, except the time range chosen, which stays on the device (`range`).
   - For right and missed, a card counts once a day, by its first answer. A missed card comes back until it is right, and counting those answers too would hide the miss.
