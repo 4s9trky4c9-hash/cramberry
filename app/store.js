@@ -6,7 +6,7 @@ import { ups, within, gone } from './tree.js';
 import { VERSION, problem, understood, later, studyDay } from './format.js';
 
 const DB = 'cramberry-app'; // the Stage 1 test page uses 'cramberry-test'
-const STATE = 2; // raise when the app learns to use new kinds of change, so older ones get applied
+const STATE = 3; // raise when the app learns to use new kinds of change, so older ones get applied
 const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
 let dbp;
@@ -65,7 +65,7 @@ async function apply(records, list) {
   const changed = new Set();
   for (const e of list) {
     const r = now.get(`${kind(e)}:${e.ref}`);
-    if (e.type === 'review') { (r.log ||= []).push([e.time, e.device, e.id, e.day, e.grade, e.mode, e.ms ?? null]); changed.add(r); continue; }
+    if (e.type === 'review') { (r.log ||= []).push([e.time, e.device, e.id, e.day, e.grade, e.mode, e.ms ?? null, ...(e.said ? [e.said] : [])]); changed.add(r); continue; }
     const stamp = { time: e.time, device: e.device, id: e.id, at: e.at };
     for (const [k, v] of Object.entries(e.set)) {
       if (Object.hasOwn(r.stamps, k) && later(r.stamps[k], stamp) >= 0) continue;
@@ -83,7 +83,7 @@ const same = (a, b) => {
 
 // ---- Saving ----
 
-// Saves one or more changes together: [{ type, ref, set }] or [{ type: 'review', card, grade, mode, ms }].
+// Saves one or more changes together: [{ type, ref, set }] or [{ type: 'review', card, grade, mode, ms, said }].
 // Only keys that really changed are recorded, so saving a whole form cannot undo
 // an edit to another key made on another device. Returns the changes recorded.
 let saved = () => {};
@@ -96,7 +96,7 @@ export async function save(changes) {
     let clock = await req(kv.get('clock')) || 0;
     for (const { type, ref, set, ...rest } of changes) {
       const e = { v: VERSION, id: crypto.randomUUID(), type, ref, device, time: Math.max(at, clock + 1), at };
-      if (type === 'review') Object.assign(e, { ref: rest.card, card: rest.card, grade: rest.grade, mode: rest.mode, day: studyDay(new Date(at)), ms: rest.ms ?? null });
+      if (type === 'review') Object.assign(e, { ref: rest.card, card: rest.card, grade: rest.grade, mode: rest.mode, day: studyDay(new Date(at)), ms: rest.ms ?? null, ...(rest.said && { said: rest.said }) });
       else {
         const now = (await req(records.get([type, ref])))?.values || {};
         e.set = Object.fromEntries(Object.entries(set).filter(([k, v]) => !(Object.hasOwn(now, k) && same(now[k], v))));
@@ -114,7 +114,7 @@ export async function save(changes) {
   if (done.length) saved();
   return done;
 }
-export const review = (card, grade, mode, ms) => save([{ type: 'review', card, grade, mode, ms }]);
+export const review = (card, grade, mode, ms, said) => save([{ type: 'review', card, grade, mode, ms, said }]);
 
 // Adds changes from another device or a backup. Never alters or removes one that is here.
 // One bad change means none are added. Returns how many were new.
@@ -163,7 +163,7 @@ export const itemsIn = deck => tx(['records'], 'readonly', async s => live(newes
 // Custom layouts by id, deleted ones too, because items may still use them.
 export const layouts = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('layout'))).map(r => [r.id, flat(r)])));
 
-// Every studied card's reviews, oldest first: card id -> [[time, device, id, day, grade, mode, ms]].
+// Every studied card's reviews, oldest first: card id -> [[time, device, id, day, grade, mode, ms, what was typed if it was wrong]].
 export const progress = () => tx(['records'], 'readonly', async s => new Map((await req(s.index('type').getAll('progress'))).map(r => [r.id, r.log])));
 export const stateOf = card => tx(['records'], 'readonly', async s => scheduleOf((await req(s.get(['progress', card])))?.log));
 

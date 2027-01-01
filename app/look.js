@@ -40,6 +40,11 @@ export function looks(tops) {
   return out;
 }
 const NS = 'http://www.w3.org/2000/svg';
+// Any SVG element. Colours come from classes in app.css.
+export function svg(tag, props, ...kids) {
+  const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+  e.append(...kids.flat(Infinity).filter(k => k != null && k !== false)); return e;
+}
 export function drawing(box, paths) {
   const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', box); s.setAttribute('aria-hidden', 'true');
   for (const [d, filled] of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); if (filled) p.setAttribute('class', 'f'); s.append(p); }

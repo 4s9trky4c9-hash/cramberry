@@ -13,7 +13,7 @@ Everything saved is a **change**, and changes are only ever added. Current decks
 | `item` | one thing written down | `deck`, `layout`, `fields`, `tags`, `notes`, `example`, `source`, `reverseOff` (the reverse card is in the Trash), `deleted` |
 | `card` | one card made from an item | `paused`: a day to come back on, `always`, or `null`; `mixOut`: left out of the daily mix |
 | `settings` | `main` | `goalMinutes` (10 if missing, 0 for no goal) |
-| `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms` |
+| `review` | one answer | `card`, `grade` 1–4, `mode`, `day`, `ms`, `said` (what was typed, if it was not right) |
 
 `day` is the study day, which runs from 4 a.m. to 4 a.m. in the device's own time zone.
 
@@ -41,6 +41,12 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 `app.js` picks the screen, `mix.js` has the Today screen, `decks.js` has the library and decks, `trash.js` the Trash, `editor.js` quick add and "Edit card", `add.js` "Add cards", `form.js` the pieces those two share, `passage.js` and `blanks.js` the marking of blanks. Test: `node tests/cards.js`.
 
 - **Adding several cards:** the list is saved all at once. Until then it is kept on that device only (`adding`), so closing the app loses nothing; saving, or leaving without saving, clears it. The deck, kind, source and tags are for the whole list, an example or a note for one card.
+- **The progress page** ("Bush"): `stats.js` does the sums, `progress.js` shows them. Test: `node tests/progress.js`.
+  - Everything is worked out on the device from the reviews. Nothing about it is stored or sent, except the time range chosen, which stays on the device (`range`).
+  - For right and missed, a card counts once a day, by its first answer. A missed card comes back until it is right, and counting those answers too would hide the miss.
+  - Memory is the schedule's own number: the days until a card's chance of being remembered drops to 90%. An area shows its middle card, among those already studied.
+  - Each area has its own small chart, all on one scale, because some area colours look alike to colour-blind people.
+  - New study modes need a name in `WAYS` in `stats.js`; until then they show as "Other".
 - **Marking blanks:** click or tap a word; a neighbour with only a space between joins the same blank, while a comma or new line keeps them apart. Selecting makes one blank of whole words.
 - **Blanks keep their ids** while the passage is reworded, so reviews stay attached. A blank goes only when its words are deleted.
 - **The editor saves only what was changed on the form**, so it does not undo an edit that arrived from another device meanwhile.
@@ -66,6 +72,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
   - Nothing about the pace is stored: it is worked out each day from the date and what is left.
 - **Exams close together** (each at most 14 days from the next) are added up on the Today screen. It warns when they come to more than 30 new cards a day and at least a quarter above those decks' own limits.
 - **Typed answers** use the same queue and schedule as flashcards, stored with the mode `type`. `typing.js` checks them. Right counts as Good. Only accents off counts as Hard. Anything else counts as Again, unless the owner chooses "Count it as right". Capitals and sentence punctuation are forgiven, and shown. Answers over 6 words, or with several lines or fields, are flipped instead.
+- **Extra practice** of chosen cards is stored with the mode `practice` or `practice-type`, and never moves the schedule.
 - **Flashcards and typed answers move the schedule.** Decide for each new study mode whether it should (`COUNTS` in `schedule.js`).
 
 ## Sync and backup

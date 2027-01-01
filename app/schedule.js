@@ -41,12 +41,13 @@ export function intervals(m, days) {
 const COUNTS = new Set(['flashcards', 'type']);
 // log: a card's reviews, oldest first: [time, device, id, day, grade, mode, ms].
 // Returns null for a card that has not been studied yet.
-export function stateOf(log = []) {
+// each: called after every review that counts, with the study day and how long the memory then lasts.
+export function stateOf(log = [], each) {
   let m = null, day = null, due = null, first = null;
   for (const [, , , on, g, mode] of log) {
     if (!COUNTS.has(mode)) continue;
     const days = day ? Math.max(0, daysBetween(day, on)) : 0, wait = intervals(m, days)[g];
-    m = remember(m, days, g); day = !day || on > day ? on : day; first ||= on; due = addDays(day, wait);
+    m = remember(m, days, g); day = !day || on > day ? on : day; first ||= on; due = addDays(day, wait); each?.(day, m.s);
   }
   return m && { ...m, day, due, first };
 }

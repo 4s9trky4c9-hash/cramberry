@@ -1,7 +1,8 @@
 // Chooses the screen for the current address and draws it.
 import { $, h, toast, clearToast, leave } from './ui.js';
 import { settingsScreen, refreshSync } from './sync-screen.js';
-import { studyScreen } from './study.js';
+import { studyScreen, practiceScreen } from './study.js';
+import { progressScreen, areaScreen, cardScreen } from './progress.js';
 import { todayScreen, mixScreen } from './mix.js';
 import { library, deckScreen, deckForm, toFinish } from './decks.js';
 import { takeOver, setUp } from './install.js';
@@ -11,7 +12,7 @@ import { quickAdd, editor } from './editor.js';
 import { addCards } from './add.js';
 
 const SCREENS = {
-  '': todayScreen, mix: mixScreen, study: studyScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
+  '': todayScreen, mix: mixScreen, study: studyScreen, practice: practiceScreen, progress: progressScreen, area: areaScreen, card: cardScreen, library, deck: deckScreen, 'deck-new': parent => deckForm(null, parent), 'deck-edit': deckForm, finish: toFinish, trash: () => trashScreen(render),
   quick: quickAdd, add: addCards, item: editor, settings: () => settingsScreen(render)
 };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', d); s.append(p); return s; };
@@ -23,10 +24,10 @@ async function render() {
   const mine = ++turn, here = address(), [name, id] = here.split('/');
   const kids = await (SCREENS[name] || todayScreen)(id && decodeURIComponent(id));
   if (mine !== turn) return;
-  document.body.classList.toggle('studying', name === 'study'); document.body.classList.toggle('editing', name === 'add' || name === 'item');
+  document.body.classList.toggle('studying', name === 'study' || name === 'practice'); document.body.classList.toggle('editing', name === 'add' || name === 'item');
   $('main').replaceChildren(...kids.filter(Boolean)); $('main').dataset.screen = here;
-  for (const a of $('nav').children) { const on = a.hash === '#/' + ({ '': '', mix: '', settings: '', quick: 'quick' }[name] ?? 'library'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-  if (shown?.startsWith('study') && name !== 'study') auto(); // a review just ended
+  for (const a of $('nav').children) { const on = a.hash === '#/' + ({ '': '', mix: '', settings: '', quick: 'quick', progress: 'progress', area: 'progress', card: 'progress' }[name] ?? 'library'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  if (/^(study|practice)/.test(shown) && name !== 'study' && name !== 'practice') auto(); // a review just ended
   if (shown !== here || leave.fresh) { scrollTo(0, 0); $('main').querySelector('[data-first]')?.focus(); }
   shown = here; leave.fresh = false;
 }
@@ -34,11 +35,11 @@ async function render() {
 function synced(out) {
   const name = address().split('/')[0], busy = leave.dirty?.() || document.querySelector('main details[open]') || $('toast').querySelector('button') || document.querySelector('input[type=range]:active');
   if (name === 'settings') refreshSync().catch(e => console.error(e));
-  else if (out?.received && !busy && ['', 'mix', 'library', 'deck', 'finish', 'trash'].includes(name)) draw();
+  else if (out?.received && !busy && ['', 'mix', 'library', 'deck', 'finish', 'trash', 'progress', 'area', 'card'].includes(name)) draw();
 }
 const draw = () => render().catch(e => { console.error(e); toast(e.message || 'Something went wrong'); });
 function start() {
-  $('nav').append(link('/', 'Today', 'M3 11l9-7 9 7v9H3z'), link('/quick', 'Quick add', 'M12 5v14M5 12h14', 'add'), link('/library', 'Library', 'M3 4h18v16H3z M3 9h18'));
+  $('nav').append(link('/', 'Today', 'M3 11l9-7 9 7v9H3z'), link('/quick', 'Quick add', 'M12 5v14M5 12h14', 'add'), link('/progress', 'Bush', 'M12 21.5V13M4.3 12a5.2 5.2 0 0 1 2.5-7.7 6 6 0 0 1 10.4 0 5.2 5.2 0 0 1 2.5 7.7 4.3 4.3 0 0 1-4.3 2.6H8.6A4.3 4.3 0 0 1 4.3 12z'), link('/library', 'Library', 'M3 4h18v16H3z M3 9h18'));
   addEventListener('hashchange', () => {
     if (leave.dirty?.()) {
       if (address() === shown) return;

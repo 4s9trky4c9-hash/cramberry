@@ -37,7 +37,7 @@ const KEYS = {
   card: { paused: maybe(v => v === 'always' || isDay(v)), mixOut: flag }, // a day means: back on that day
   settings: { goalMinutes: whole(0, 600) }
 };
-const REVIEW = shape({ card: cardId, grade: whole(1, 4), mode: str(30, 1), day: isDay, ms: maybe(whole(0, 86400000)) }, ['card', 'grade', 'mode', 'day']);
+const REVIEW = shape({ card: cardId, grade: whole(1, 4), mode: str(30, 1), day: isDay, ms: maybe(whole(0, 86400000)), said: str(200) }, ['card', 'grade', 'mode', 'day']);
 
 // Can this version of the app use the change? If not, it is still kept and passed on.
 export const understood = e => e.v === VERSION && (e.type === 'review' || RECORDS.includes(e.type));
