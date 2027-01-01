@@ -6,8 +6,12 @@
 @media (prefers-color-scheme: dark) { :root { --bg:#15171D; --card:#1D2028; --soft:#252932; --line:#F5EFE2; --text:#F5EFE2; --dim:#B4B8C2; --on:#64293A; --good:#8CC4F8; --warn:#F2A65A;
   --cut:drop-shadow(1.5px 0 0 #F5EFE2) drop-shadow(-1.5px 0 0 #F5EFE2) drop-shadow(0 1.5px 0 #F5EFE2) drop-shadow(0 -1.5px 0 #F5EFE2); } }
 .yellow { --c:#FFC93C; } .blue { --c:#63BDF2; } .purple { --c:#B79BF5; } .orange { --c:#FF9F5A; } .green { --c:#7FD08A; } .pink { --c:#FF9ECB; } .teal { --c:#4FD1C5; } .lime { --c:#C6DC4F; }
+/* From iOS 26, an installed app gets a blurred band along its top edge. A solid strip there replaces it (it has to be over 10px tall),
+   and --top keeps every screen clear of the band even where the strip is not enough. */
+:root { --top: env(safe-area-inset-top); } #edge { display: none; }
+@media (display-mode: standalone) and (pointer: coarse) { :root { --top: calc(max(env(safe-area-inset-top), 12px) + 20px); } #edge { display: block; position: fixed; inset: 0 0 auto; height: max(env(safe-area-inset-top), 12px); z-index: 3; background: var(--bg); } }
 * { box-sizing: border-box; } html { scroll-padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
-body { margin: 0 auto; max-width: 1160px; padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) calc(150px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+body { margin: 0 auto; max-width: 1160px; padding: var(--top) max(16px, env(safe-area-inset-right)) calc(150px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: var(--bg); color: var(--text); font: 17px/1.5 "Atkinson Hyperlegible", system-ui, sans-serif; }
 h1, h2, button, .file, nav a, .tile > :first-child { font-family: Fredoka, system-ui, sans-serif; font-weight: 600; }
 h1 { font-size: 30px; line-height: 1.15; margin: 14px 0; overflow-wrap: anywhere; } h2 { font-size: 18px; margin: 0 0 8px; }
@@ -61,8 +65,8 @@ section > button.main { width: 100%; min-height: 54px; } .head p { margin: 0; } 
 /* Room for the notice above the buttons. */
 .studying #toast { bottom: calc(110px + env(safe-area-inset-bottom)); }
 /* On a phone it goes to the top, clear of the last rows and the Save buttons. */
-@media (max-width: 799px) { body:not(.studying) #toast { bottom: auto; top: calc(8px + env(safe-area-inset-top)); } }
-.study { grid-column: 1 / -1; width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 30px); min-height: calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+@media (max-width: 799px) { body:not(.studying) #toast { bottom: auto; top: calc(8px + var(--top)); } }
+.study { grid-column: 1 / -1; width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 30px); min-height: calc(100dvh - 30px - var(--top) - env(safe-area-inset-bottom)); }
 .top { display: flex; align-items: center; gap: 14px; } .top > div { flex: 1; } .top p { margin: 4px 0 0; }
 .close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; border: 2.5px solid var(--line); background: var(--card); color: var(--text); text-decoration: none; }
 progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 16px; border: 2.5px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--bg); } progress::-webkit-progress-bar { background: var(--bg); } progress::-webkit-progress-value { background: var(--accent); }
@@ -112,7 +116,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   .mix { grid-template: "jar head" auto "jar side" 1fr / minmax(0, 5fr) minmax(0, 6fr); gap: 22px 64px; padding-top: 14px; } .mix .head { grid-area: head; } .mix .pour { grid-area: jar; } .mix .side { grid-area: side; } .mix .head h1 { font-size: 48px; } .mix .pour > .main { width: 100%; max-width: 380px; margin: 0 auto; }
   .jar { width: min(360px, 100%); } .glass { height: 440px; } .lid { height: 46px; } .side .chips { display: flex; } .side .inline { display: contents; } .side .sets { display: none; }
   /* The bar moves to the top, with the name. */
-  body:not(.studying) { padding-top: 84px; } nav { inset: 0 0 auto; justify-content: flex-end; gap: 10px; border-top: 0; border-bottom: 2.5px solid var(--line); padding: 10px max(24px, calc(50vw - 568px)); } nav a { flex-direction: row; gap: 8px; padding: 0 16px; font-size: 17px; } nav .add { order: 1; height: 48px; min-width: 56px; }
-  nav::before { content: "Cramberry"; margin-right: auto; padding-left: 50px; background: url(icons/berry.svg) left center / 38px no-repeat; line-height: 48px; font: 700 25px/48px Fredoka, system-ui, sans-serif; } .preview { top: 84px; max-height: calc(100vh - 160px); }
+  body:not(.studying) { padding-top: calc(84px + var(--top)); } nav { inset: 0 0 auto; justify-content: flex-end; gap: 10px; border-top: 0; border-bottom: 2.5px solid var(--line); padding: calc(10px + var(--top)) max(24px, calc(50vw - 568px)) 10px; } nav a { flex-direction: row; gap: 8px; padding: 0 16px; font-size: 17px; } nav .add { order: 1; height: 48px; min-width: 56px; }
+  nav::before { content: "Cramberry"; margin-right: auto; padding-left: 50px; background: url(icons/berry.svg) left center / 38px no-repeat; line-height: 48px; font: 700 25px/48px Fredoka, system-ui, sans-serif; } .preview { top: calc(84px + var(--top)); max-height: calc(100vh - 160px - var(--top)); }
 }
 @media (prefers-reduced-motion: reduce) { .layer { transition: none; } .main:active { transform: none; } }
