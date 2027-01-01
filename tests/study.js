@@ -13,7 +13,7 @@ suite(__filename, async ({ browser, url, step }) => {
     await p.evaluate(async () => { for (const [k, f] of [['S', 'store'], ['X', 'schedule'], ['P', 'plan'], ['F', 'format'], ['T', 'study'], ['Y', 'typing']]) window[k] = await import(`/app/${f}.js`); });
     const until = async (fn, arg) => { for (let i = 0; i < 100; i++) { if (await p.evaluate(fn, arg)) return; await wait(40); } throw new Error('Waited too long for ' + fn + ' ' + JSON.stringify(arg) + '. Screen: ' + await p.evaluate(() => location.hash + ' ' + document.body.innerText)); };
     return Object.assign(p, { d, until, see: t => until(t => document.body.innerText.includes(t), t), open: async s => { await p.evaluate(s => { location.hash = '#/' + s; }, s); await until(s => document.querySelector('main').dataset.screen === s, s); },
-      tap: t => p.evaluate(t => { const b = [...document.querySelectorAll('button, a')].find(b => b.textContent.trim() === t || b.getAttribute('aria-label') === t || b.querySelector('strong')?.textContent === t); if (!b) throw new Error('No button ' + t); b.click(); }, t),
+      gone: t => until(t => !document.body.innerText.includes(t), t), tap: t => p.evaluate(t => { const b = [...document.querySelectorAll('button, a')].find(b => b.textContent.trim() === t || b.getAttribute('aria-label') === t || b.querySelector('strong')?.textContent === t); if (!b) throw new Error('No button ' + t); b.click(); }, t),
       text: () => p.evaluate(() => document.querySelector('.flash')?.innerText || ''),
       grade: async g => { await wait(230); await p.tap('Show answer'); await p.see('How well did you know it?'); await wait(230); const n = await p.evaluate(() => S.allChanges().then(l => l.length)); await p.tap(g); await p.until(n => S.allChanges().then(l => l.length > n), n); await p.until(() => !document.querySelector('.grades')); } });
   };
@@ -178,7 +178,7 @@ suite(__filename, async ({ browser, url, step }) => {
 
   // Miss the first card: it returns before the end, then both are done.
   await wait(230); await A.tap('Again'); await A.until(() => !document.querySelector('.grades')); await A.see('1 of 2'); assert.notEqual(await A.text(), first);
-  await A.grade('Easy'); await A.see('2 of 2'); assert.equal(await A.text(), first); await A.grade('Good'); await A.see('Done for today'); await A.see('You reviewed 2 cards');
+  await A.grade('Easy'); await A.see('2 of 2'); assert.equal(await A.text(), first); await wait(230); await A.tap('Show answer'); await A.see('The last three all come back in 1 day'); await wait(230); await A.tap('Good'); await A.see('Done for today'); await A.see('You reviewed 2 cards');
   const revs = () => A.evaluate(async () => (await S.allChanges()).filter(e => e.type === 'review').map(e => [e.card, e.grade, e.day, e.mode, e.ms > 0 && e.ms < 60000])); let r = await revs();
   assert.deepEqual(r.map(x => x[1]), [1, 4, 3]); assert.equal(r[0][0], r[2][0]); assert(r.every(x => x[2] === '2027-03-01' && x[3] === 'flashcards' && x[4])); await A.tap('Back to Today'); await A.see('Nothing left to review today');
   step('a missed card comes back the same day until remembered; every answer is saved');
@@ -227,6 +227,11 @@ suite(__filename, async ({ browser, url, step }) => {
   assert(planned.perDay > 10 && planned.left > 38, JSON.stringify(planned)); await A.open(''); await A.see(`Torts: up to ${planned.perDay} new cards a day, for the exam on March 13, 2027.`); await shot(A, 'today-exam');
   await A.evaluate(() => at('2027-03-13T12:00')); await A.open('deck/law'); await A.see('The exam is today.'); await A.evaluate(() => at('2027-03-14T12:00')); await A.open(''); await A.open('deck/law'); await A.see('The exam was on March 13, 2027.');
   await A.open('deck-edit/law'); await A.tap('Save deck'); await A.until(() => document.querySelector('main').dataset.screen === 'deck/law'); await A.see('The exam was on'); await A.open('deck-edit/law'); await date(''); await A.tap('Save deck'); await A.until(async () => (await S.find('deck', 'law')).examDate === null); await A.until(() => !document.body.innerText.includes('The exam was')); await A.evaluate(() => at('2027-03-10T12:00'));
+  await A.evaluate(async () => { at('2027-03-10T12:00'); await S.save([{ type: 'deck', ref: 'near', set: { name: 'Near', examDate: '2027-03-15' } }]); });
+  await A.open('deck/near'); await A.see('No cards in it to study yet.'); await A.gone('Every card has been started'); await A.evaluate(() => S.save([0, 1, 2, 3, 4, 5].map(i => ({ type: 'item', ref: 'n' + i, set: { deck: 'near', layout: 'basic', fields: { front: { text: 'n' + i }, back: { text: 'a' } } } }))));
+  await A.evaluate(async () => { for (const i of [0, 1, 2]) await S.review('n' + i + '/forward', 3, 'flashcards'); }); await A.open(''); await A.open('deck/near'); await A.see('3 cards not started yet. Today has room for all of them.'); await A.see('less than a week away'); await A.gone('raised from');
+  await A.evaluate(() => { [...document.querySelectorAll('button')].find(b => /^Review \d/.test(b.textContent)).click(); }); await A.until(() => document.querySelector('main').dataset.screen === 'study/near'); await A.tap('End review'); await A.until(() => document.querySelector('main').dataset.screen === 'deck/near'); await A.evaluate(() => S.remove('deck', 'near'));
+  step('an empty deck, and an exam less than a week away, are described correctly; ending a deck\'s review returns to it');
   step('an exam date can be set, moved past and cleared; the deck and Today say when it raises the limit');
 
   // Typing the answer, with real keys

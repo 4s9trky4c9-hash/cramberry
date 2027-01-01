@@ -6,11 +6,13 @@ export function h(tag, props, ...kids) {
   e.append(...kids.flat(Infinity).filter(k => k != null && k !== false)); // text only, never HTML
   return e;
 }
-let toastTimer;
+let toastTimer, toastFor;
 export function toast(message, undo) {
   $('toast').replaceChildren(message, ...(undo ? [button('Undo', undo)] : []));
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').replaceChildren(), undo ? 12000 : 6000);
+  toastFor = location.hash; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').replaceChildren(), undo ? 12000 : 6000);
 }
+// A message belongs to the screen it was shown for, and goes away with it.
+export const clearToast = () => { if (toastFor !== location.hash) $('toast').replaceChildren(); };
 // Runs an action, blocks double taps, and shows any error in plain words.
 export const act = fn => async ev => {
   const b = ev.currentTarget, isButton = b instanceof HTMLButtonElement;

@@ -4,7 +4,7 @@ import { stateOf, recall, daysBetween } from './schedule.js';
 
 // ---- Each deck's rules ----
 // Suggestions for a new deck's daily limit. Only the number is stored, never which one was picked.
-export const PRESETS = [['Law', 10], ['Other', 5]];
+export const PRESETS = [['Usual', 5], ['More', 10]];
 export const USUAL_LIMIT = 5;
 // limit: new cards a day. apart: only one blank per passage a day. exam: a day, or null.
 export const rulesFor = deck => ({ limit: deck.newPerDay ?? USUAL_LIMIT, apart: deck.oneBlankADay !== false, exam: deck.examDate || null });
@@ -55,7 +55,7 @@ function apartInQueue(list, gap = 5) {
 // Returns { queue: [{ id, item, card, state }], due, fresh, capped, related, exams }.
 //   capped: new cards left for later days by a deck's daily limit
 //   related: cards left for later because another card from the same entry is today's
-//   exams: deck id -> { date, days, left, perDay, share, limit, late }, for decks with an exam ahead. share: perDay, or fewer if fewer are left. late: cards that cannot start in time
+//   exams: deck id -> { date, days, left, perDay, share, limit, late, room }, for decks with an exam ahead. room: new cards it can still give today. share: perDay, or fewer if fewer are left. late: cards that cannot start in time
 export function plan({ items, layouts, progress, paused = new Map(), today, rules = new Map(), only = null, random = Math.random }) {
   const seen = new Map(), started = new Map(), deckOf = new Map(items.map(i => [i.id, i.deck]));
   for (const [id, log] of progress) {
@@ -111,7 +111,7 @@ export function plan({ items, layouts, progress, paused = new Map(), today, rule
   const exams = new Map();
   for (const [deck, rule] of rules) {
     const time = timeLeft(rule, today); if (!time || (only && !only.has(deck))) continue;
-    exams.set(deck, { date: rule.exam, days: time.last, left: unstarted.get(deck) || 0, perDay: perDay(deck), share: Math.min(perDay(deck), (unstarted.get(deck) || 0) + (started.get(deck) || 0)), limit: rule.limit, late: late.get(deck) || 0 });
+    exams.set(deck, { date: rule.exam, days: time.last, left: unstarted.get(deck) || 0, perDay: perDay(deck), share: Math.min(perDay(deck), (unstarted.get(deck) || 0) + (started.get(deck) || 0)), limit: rule.limit, late: late.get(deck) || 0, room: Math.max(0, perDay(deck) - (started.get(deck) || 0)) });
   }
   // Most at risk first, in case the session is cut short, but mixed so decks and topics alternate.
   due.sort((a, b) => a.r - b.r); const mixed = [];

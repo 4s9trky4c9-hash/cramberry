@@ -49,7 +49,7 @@ An **item** is written once and makes one or more **cards**. Each field holds `t
 
 - **Method:** FSRS-6 with its standard values and a 90% target. `tests/fsrs-reference.json` holds results from the official library (ts-fsrs, MIT licence) that ours must match. The schedule is always worked out from the reviews, so the method can change later without touching stored data.
 - **"Again"** brings a card back the same day until it is remembered.
-- **New cards:** each deck has its own daily limit, set when the deck is made. The "Law" preset suggests 10; the usual is 5. Only the number is stored, and the subject plays no part. Decks take turns.
+- **New cards:** each deck has its own daily limit, set when the deck is made. Two suggestions fill in the number: 5 (usual) and 10 (more). Only the number is stored, and the subject plays no part. Decks take turns.
 - **Related cards:** one card per entry per day. The one most at risk of being forgotten goes first. A deck can switch this off for blanks; the two directions of a card always stay apart.
 - **Exam dates:** the goal is to start every card a week before the exam and use that week for review.
   - The deck's limit is the normal pace. It rises, to at most double, when that is needed to keep the last week free. It goes higher only if cards would otherwise miss the exam altogether. The app says when it has raised it.

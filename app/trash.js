@@ -1,10 +1,12 @@
 // Deleted decks and cards, and bringing them back. Nothing is ever erased here.
 import * as S from './store.js';
+import { studyDay } from './format.js';
 import { ups, gone as goneDecks } from './tree.js';
 import { h, toast, button, count, field } from './ui.js';
 import { allDecks, summary, layoutOf, back } from './decks.js';
 
-const when = t => new Date(t).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+// The study day it was deleted on, as on the Today screen.
+const when = t => new Date(studyDay(new Date(t)) + 'T12:00').toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
 
 // Everything the deleted copy holds, including edits another device made without knowing it was deleted.
 function contents(item, layouts) {

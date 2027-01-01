@@ -4,12 +4,12 @@ import * as Sync from './sync.js';
 import { exportBackup, importBackup } from './backup.js';
 import { dayOf } from './format.js';
 import { h, toast, act, button, section, rows, count, field } from './ui.js';
-import { allDecks, limitBox, readLimit } from './decks.js';
+import { allDecks, back, limitBox, readLimit } from './decks.js';
 import { installed, version } from './install.js';
 import { rulesFor } from './plan.js';
 
 let render;
-export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, h('h1', {}, 'Settings')), await viewStudy(), await viewSync(), await viewBackup(), await viewDevice()]; }
+export async function settingsScreen(redraw) { render = redraw; return [h('div', { className: 'one' }, back('/', 'Today'), h('h1', {}, 'Settings')), await viewStudy(), await viewSync(), await viewBackup(), await viewDevice()]; }
 
 async function viewDevice() {
   const [v, kept] = await Promise.all([version(), navigator.storage?.persisted?.()]);

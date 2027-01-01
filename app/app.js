@@ -1,5 +1,5 @@
 // Chooses the screen for the current address and draws it.
-import { $, h, toast, leave } from './ui.js';
+import { $, h, toast, clearToast, leave } from './ui.js';
 import { settingsScreen, refreshSync } from './sync-screen.js';
 import { todayScreen, studyScreen } from './study.js';
 import { library, deckScreen, deckForm, toFinish } from './decks.js';
@@ -42,7 +42,7 @@ function start() {
       if (address() === shown) return;
       if (!confirm('Leave without saving what you typed?')) { history.replaceState(null, '', '#/' + shown); return; }
     }
-    leave.dirty = null; draw();
+    leave.dirty = null; clearToast(); draw();
   });
   addEventListener('beforeunload', e => { if (leave.dirty?.()) e.preventDefault(); });
   draw();

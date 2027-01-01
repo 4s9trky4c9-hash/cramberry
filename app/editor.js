@@ -1,6 +1,6 @@
 // Quick add, and the full card editor with its preview.
 import * as S from './store.js';
-import { BUILT_IN, cardsOf, newId } from './cards.js';
+import { BUILT_IN, cardsOf, isUnfinished, newId } from './cards.js';
 import { fromParts, toParts, edit as retype } from './blanks.js';
 import { passageEditor, question } from './passage.js';
 import { allDecks } from './decks.js';
@@ -10,7 +10,7 @@ const KINDS = [['book', 'Book'], ['lesson', 'Lesson'], ['song', 'Song'], ['case'
 const TYPES = [['basic', 'One way'], ['both', 'Both directions'], ['cloze', 'Fill in the blank']];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const area = (value, rows = 2, more = {}) => h('textarea', { value, rows, maxLength: 50000, ...more });
-const noDecks = () => [h('div', { className: 'one' }, h('h1', {}, 'Add a card'), section('', h('p', {}, 'Make a deck first.'), button('New deck', () => go('/deck-new'), true)))];
+const noDecks = title => [h('div', { className: 'one' }, h('h1', {}, title), section('', h('p', {}, 'Make a deck first.'), button('New deck', () => go('/deck-new'), true)))];
 
 // Where it came from: kind, title, page. Returns the boxes and a function that reads them.
 function sourceFields(source) {
@@ -24,7 +24,7 @@ function sourceFields(source) {
 // ---- Quick add ----
 export async function quickAdd() {
   const [decks, last] = await Promise.all([allDecks(), S.local.get('quick')]);
-  if (!decks.length) return noDecks();
+  if (!decks.length) return noDecks('Quick add');
   let deck = decks.some(d => d.id === last?.deck) ? last.deck : decks[0].id;
   const front = area('', 2, { className: 'big', 'data-first': '' }), example = area('', 2), source = sourceFields(last?.source && { ...last.source, place: '' });
   leave.dirty = () => !!(front.value.trim() || example.value.trim());
@@ -47,8 +47,10 @@ export async function quickAdd() {
 export async function editor({ id, deck }) {
   const [item, decks, layouts] = await Promise.all([id ? S.find('item', id) : null, allDecks(), S.layouts()]);
   if (id && (!item || item.deleted)) return [h('div', { className: 'one' }, h('p', {}, 'That card is not here. It may have been deleted.'), button('Library', () => go('/library')))];
-  if (!decks.length) return noDecks();
+  if (!decks.length) return noDecks('Add a card');
   const custom = item && !BUILT_IN[item.layout] ? layouts.get(item.layout) : null;
+  // A quick add waiting for its answer: the cursor goes straight to the first empty box.
+  const finishing = !!item && isUnfinished(item, custom || undefined);
   const remembered = await S.local.get('type');
   let type = item?.layout || (BUILT_IN[remembered] ? remembered : 'basic');
 
@@ -78,7 +80,7 @@ export async function editor({ id, deck }) {
   };
   const showMain = () => {
     if (type === 'cloze') main.replaceChildren(passageEditor(draft, d => { draft = d; showPreview(); }));
-    else main.replaceChildren(...(custom || BUILT_IN.basic).fields.map((f, n) => field(f.name, area(text[f.id], 3, { className: 'big', 'data-first': n || id ? null : '', oninput: e => { text[f.id] = e.target.value; showPreview(); } }))));
+    else main.replaceChildren(...(custom || BUILT_IN.basic).fields.map((f, n, all) => field(f.name, area(text[f.id], 3, { className: 'big', 'data-first': (finishing ? f === all.find(x => !text[x.id].trim()) : !n && !id) ? '' : null, oninput: e => { text[f.id] = e.target.value; showPreview(); } }))));
     showPreview();
   };
   const pick = next => {
@@ -102,12 +104,11 @@ export async function editor({ id, deck }) {
   const next = button('Save and add another', saveAndNext, !id), close = button('Save', saveAndClose, !!id);
   showMain();
   const form = h('div', { className: 'form', onkeydown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); (id ? close : next).click(); } } },
-    h('a', { className: 'back', href: '#/deck/' + place.value }, '‹ ' + (decks.find(d => d.id === place.value)?.name || 'Deck')), h('h1', {}, id ? 'Edit card' : 'Add a card'),
+    h('a', { className: 'back', href: '#/deck/' + place.value }, '‹ ' + (decks.find(d => d.id === place.value)?.name || 'Deck')), h('h1', {}, finishing ? 'Finish this card' : id ? 'Edit card' : 'Add a card'),
     custom ? h('p', { className: 'dim' }, custom.name) : pills('Kind of card', TYPES, type, pick), main, field('Deck', place), more,
     h('div', { className: 'row' }, id ? [close, button('Delete', async () => {
-      if (!confirm('Delete this and every card made from it? You can restore it from the Trash.')) return;
       await S.remove('item', id); leave.dirty = null; go('/deck/' + item.deck);
-      toast('Deleted.', async () => { await S.restore('item', id); go('/item/' + id); });
+      toast('Moved to the Trash.', async () => { await S.restore('item', id); go('/item/' + id); });
     })] : [next, close]));
   return [form, preview];
 }

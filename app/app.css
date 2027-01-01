@@ -1,5 +1,5 @@
 :root { --bg:#121418; --card:#1C1F26; --line:#343945; --text:#ECEEF2; --dim:#A9B0BD; --accent:#E8607A; --good:#7BB8F5; --warn:#F2A65A; }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; } html { scroll-padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 body { margin: 0 auto; max-width: 1000px; padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) calc(150px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: var(--bg); color: var(--text); font: 17px/1.5 Inter, system-ui, sans-serif; }
 h1 { font-size: 26px; margin: 14px 0; overflow-wrap: anywhere; } h2 { font-size: 18px; margin: 0 0 8px; }
@@ -52,6 +52,8 @@ section > button.main { width: 100%; min-height: 54px; } .head p { margin: 0; } 
 .studying nav { display: none; } .studying { padding-bottom: env(safe-area-inset-bottom); }
 /* Room for the notice above the buttons. */
 .studying #toast { bottom: calc(110px + env(safe-area-inset-bottom)); }
+/* On a phone it goes to the top, clear of the last rows and the Save buttons. */
+@media (max-width: 799px) { body:not(.studying) #toast { bottom: auto; top: calc(8px + env(safe-area-inset-top)); } }
 .study { grid-column: 1 / -1; width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 30px); min-height: calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .top { display: flex; align-items: center; gap: 14px; } .top > div { flex: 1; } .top p { margin: 4px 0 0; }
 .close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; background: var(--card); color: var(--dim); text-decoration: none; }
@@ -62,7 +64,7 @@ progress { appearance: none; -webkit-appearance: none; display: block; width: 10
 .foot { position: sticky; bottom: 0; display: grid; gap: 10px; background: var(--bg); padding: 6px 0 14px; } .foot p { text-align: center; margin: 0; } .foot > .main { min-height: 64px; }
 .grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .grades button { display: grid; align-content: center; min-height: 64px; padding: 4px 0; } .grades span { font-size: 13px; color: var(--dim); } .g1 strong { color: var(--warn); } .g3 { border-color: var(--good); } .g3 strong { color: var(--good); }
 .whole { white-space: pre-wrap; overflow-wrap: anywhere; } .card .head { margin: 0; } .card .head > div { min-width: 0; }
-#notice .banner { background: var(--card); margin: 10px 0; } .studying #notice { display: none; }
+#notice .banner { background: var(--card); margin: 10px auto; max-width: 640px; } .studying #notice { display: none; }
 input[type=date] { -webkit-appearance: none; appearance: none; color-scheme: dark; display: block; } input::-webkit-date-and-time-value { text-align: left; }
 .exam { margin: 12px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; } .exam p { margin: 0; } .exam p + p { margin-top: 4px; }
 .exam.high { border-color: var(--warn); } .way .pills { margin: 12px 0 4px; }

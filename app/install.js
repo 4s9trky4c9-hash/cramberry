@@ -28,7 +28,7 @@ export async function setUp() {
   if (!installed() && !await S.local.get('hideInstall')) {
     const how = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'In Safari, tap Share, then "Add to Home Screen". Then open it from there.'
       : /Mac/.test(navigator.userAgent) ? 'Safari: File menu, "Add to Dock". Chrome: the install icon in the address bar. Then open it from there.' : 'Edge or Chrome: the install icon in the address bar.';
-    const box = notice(h('strong', {}, 'Install Cramberry before adding cards'), h('p', {}, how), h('p', { className: 'dim' }, 'The installed app can keep its cards separately from this browser tab.'),
+    const box = notice(h('strong', {}, 'Install Cramberry first if you can'), h('p', {}, how), h('p', { className: 'dim' }, 'You can add cards here too, but the installed app may keep its own set. Sync brings the two together.'),
       button('Hide this', async () => { await S.local.set('hideInstall', true); box.remove(); }));
   }
   if (!('serviceWorker' in navigator)) return;

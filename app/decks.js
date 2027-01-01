@@ -65,7 +65,7 @@ export async function deckScreen(id) {
   if (!deck) return [h('div', { className: 'one' }, back('/library', 'Library'), h('p', {}, 'That deck is not here. It may have been deleted.'))];
   const items = every.filter(i => i.deck === id), kids = decks.filter(d => d.up === id), n = totals(decks, every.map(i => [i.deck, cardsOf(i, layoutOf(i, layouts)).length])), up = decks.find(d => d.id === deck.up);
   return [h('div', { className: 'one' }, up ? back('/deck/' + up.id, up.name) : back('/library', 'Library'),
-    h('div', { className: 'head' }, h('h1', {}, deck.name), button('Edit deck', () => go('/deck-edit/' + id))), examNote(deck, t.exams.get(id)),
+    h('div', { className: 'head' }, h('h1', {}, deck.name), button('Edit deck', () => go('/deck-edit/' + id))), examNote(deck, t.exams.get(id), items.reduce((k, i) => k + cardsOf(i, layoutOf(i, layouts)).length, 0)),
     h('div', { className: 'row' }, t.queue.length > 0 && button(`Review ${count(t.queue.length, 'card')}`, () => go('/study/' + id), true), button('Add a card', () => go('/add/' + id), !t.queue.length), button('New deck inside', () => go('/deck-new/' + id))), t.queue.length > 0 && await wayPicker(), held(t),
     kids.length > 0 && [h('h2', { className: 'dim' }, 'Decks inside'), kids.map(d => deckTile(d, count(n.get(d.id) || 0, 'card'))), items.length > 0 && h('h2', { className: 'dim' }, 'Cards')],
     items.length ? list(items, layouts) : !kids.length && h('p', { className: 'dim' }, 'No cards in this deck yet.'))];
@@ -92,7 +92,7 @@ export async function deckForm(id, parent) {
   if (!deck) return deckScreen(id);
   // A deck cannot go inside itself or a deck it holds.
   const mine = id ? within(ups(decks), [id]) : new Set(), place = h('select', {}, h('option', { value: '' }, 'Top of the library'), decks.filter(d => !mine.has(d.id)).map(d => h('option', { value: d.id }, d.path))); place.value = deck.up || '';
-  const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200, list: null, placeholder: 'For example Law' });
+  const name = h('input', { value: deck.name || '', maxLength: 200, 'data-first': id ? null : '' }), subject = h('input', { value: deck.subject || '', maxLength: 200, list: null, placeholder: 'For example Languages' });
   subject.setAttribute('list', 'subjects');
   const apart = h('input', { type: 'checkbox', checked: deck.oneBlankADay !== false });
   const limit = limitBox(deck.newPerDay ?? USUAL_LIMIT), exam = h('input', { type: 'date', value: deck.examDate || '', max: '2099-12-31' });
@@ -127,11 +127,10 @@ export async function deckForm(id, parent) {
     h('label', { className: 'tick' }, apart, 'One blank per passage a day'),
     h('p', { className: 'dim' }, 'On: a passage takes a day for each blank, so no blank gives away another. Off: all its blanks can come up on the same day, within the daily limit. Close to an exam, a passage gets more blanks a day if it would run out of days.'));
   const ok = button('Save deck', save, true);
-  return [h('div', { className: 'one' }, back(id || outer ? '/deck/' + (id || outer.id) : '/library', id ? deck.name : outer?.name || 'Library'), section(id ? 'Edit deck' : 'New deck', form,
+  return [h('div', { className: 'one' }, back(id || outer ? '/deck/' + (id || outer.id) : '/library', id ? deck.name : outer?.name || 'Library'), h('h1', {}, id ? 'Edit deck' : 'New deck'), section('', form,
     h('div', { className: 'row' }, ok, id && button('Delete deck', async () => {
       const n = (await S.all('item')).filter(i => mine.has(i.deck)).length, has = [mine.size > 1 && count(mine.size - 1, 'deck'), n && count(n, 'entry', 'entries')].filter(Boolean).join(' and ');
-      if (!confirm(`Delete "${deck.name}"` + (has ? ` and the ${has} in it?` : '?') + ' You can restore it from the Trash.')) return;
       await S.remove('deck', id); leave.dirty = null; go(deck.up ? '/deck/' + deck.up : '/library');
-      toast('Deck deleted.', async () => { await S.restore('deck', id); go('/deck/' + id); });
+      toast(has ? `Deck deleted, with ${has}.` : 'Deck deleted.', async () => { await S.restore('deck', id); go('/deck/' + id); });
     }))))];
 }

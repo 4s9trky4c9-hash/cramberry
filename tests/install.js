@@ -23,7 +23,7 @@ suite(__filename, async ({ browser, url, extra, types, step }) => {
   const tap = (p, t) => p.evaluate(t => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t).click(), t);
 
   // A device that never saw the test page
-  const d = await browser.device({ width: 390, height: 844 }); let p = await d.tab(); await p.goto(app); await ready(p); await see(p, 'Install Cramberry before adding cards'); if (process.argv[3]) await p.shot(`${process.argv[3]}/${process.argv[2]}-install.png`);
+  const d = await browser.device({ width: 390, height: 844 }); let p = await d.tab(); await p.goto(app); await ready(p); await see(p, 'Install Cramberry first if you can'); if (process.argv[3]) await p.shot(`${process.argv[3]}/${process.argv[2]}-install.png`);
   await p.evaluate(async () => { const S = await import('./store.js'); await S.save([{ type: 'deck', ref: 'd', set: { name: 'Torts' } }, { type: 'item', ref: 'i', set: { deck: 'd', layout: 'basic', fields: { front: { text: 'q' }, back: { text: 'a' } } } }]); });
   assert.deepEqual(await cached(p), { 'app-cramberry-': Object.keys(files).length });
   down = true; await d.restart(); p = await d.tab(); await p.goto(app); await ready(p); await see(p, 'Start review');

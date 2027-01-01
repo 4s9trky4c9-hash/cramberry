@@ -3,7 +3,7 @@ import * as S from './store.js';
 import { studyDay } from './format.js';
 import { BUILT_IN } from './cards.js';
 import { ups, within } from './tree.js';
-import { plan, minutes, rulesFor, together } from './plan.js';
+import { plan, minutes, rulesFor, together, REVIEW_DAYS } from './plan.js';
 import { check, answerTo } from './typing.js';
 import { auto, warning } from './sync.js';
 import { GRADES, waits } from './schedule.js';
@@ -35,14 +35,15 @@ export async function wayPicker() {
   const way = await S.local.get('way') || 'flip', hint = h('p', { className: 'dim', hidden: way !== 'type' }, 'Long answers still come as flashcards.');
   return h('div', { className: 'way' }, pills('How to answer', [['flip', 'Flashcards'], ['type', 'Type the answer']], way, v => { hint.hidden = v !== 'type'; return S.local.set('way', v); }), hint);
 }
-// What an exam date does to this deck today.
-export function examNote(deck, exam) {
+// What an exam date does to this deck today. cards: how many it holds.
+export function examNote(deck, exam, cards) {
   if (!deck.examDate) return null;
   const on = longDay(deck.examDate);
   if (!exam) return h('p', { className: 'dim' }, deck.examDate < studyDay() ? `The exam was on ${on}. New cards follow the deck's own limit again.` : deck.examDate === studyDay() ? 'The exam is today.' : `Exam on ${on}. New cards are switched off, because this deck's limit is 0.`);
-  const { days, left, perDay, limit, late } = exam;
+  const { days, left, perDay, limit, late, room } = exam;
   return h('div', { className: 'exam' }, h('p', {}, `Exam on ${on}, ${days === 1 ? 'tomorrow' : `in ${count(days, 'day')}`}.`),
-    h('p', { className: 'dim' }, !left ? 'Every card has been started.' : `${count(left, 'card')} not started yet. Up to ${count(perDay, 'new card')} a day` + (perDay > limit ? `, raised from your limit of ${limit} so all can be started in time.` : ', your usual limit.')),
+    h('p', { className: 'dim' }, !cards ? 'No cards in it to study yet.' : !left ? 'Every card has been started.' : left <= room ? `${count(left, 'card')} not started yet. Today has room for ${left === 1 ? 'it' : 'all of them'}.` : `${count(left, 'card')} not started yet. Up to ${count(perDay, 'new card')} a day` + (perDay > limit ? `, raised from your limit of ${limit} so all can be started in time.` : ', your usual limit.')),
+    left > 0 && days < REVIEW_DAYS && h('p', { className: 'dim' }, 'The exam is less than a week away, so there is no free week for review before it.'),
     late > 0 && h('p', { className: 'warn' }, `${count(late, 'card')} cannot be started in time, because related cards are kept on different days.`));
 }
 
@@ -55,9 +56,9 @@ export async function todayScreen() {
     h('div', { className: 'head' }, h('div', {}, h('p', { className: 'dim' }, new Date(t.day + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Today')), button('Settings', () => go('/settings'))),
     unsynced && h('p', { className: 'exam high warn' }, unsynced),
     !decks.length ? section('', h('p', {}, 'Make a deck to begin.'), button('New deck', () => go('/deck-new'), true))
-      : section('', n ? [h('div', { className: 'figures' }, figure(t.due.toLocaleString(), 'due'), figure(t.fresh.toLocaleString(), 'new'), figure('~' + minutes(t.progress, n), 'minutes')),
+      : section('', n ? [h('div', { className: 'figures' }, figure(t.due.toLocaleString(), 'due'), figure(t.fresh.toLocaleString(), 'new'), figure('~' + minutes(t.progress, n), minutes(t.progress, n) === 1 ? 'minute' : 'minutes')),
         button('Start review', () => go('/study'), true), way, h('p', { className: 'dim' }, 'Mixes all decks. Each deck has its own limit for new cards.'),
-        decks.filter(d => !grouped.has(d.id) && t.exams.get(d.id)?.left && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.path}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
+        decks.filter(d => !grouped.has(d.id) && t.exams.get(d.id)?.left > t.exams.get(d.id)?.room && t.exams.get(d.id).perDay > t.exams.get(d.id).limit).map(d => h('p', { className: 'dim' }, `${d.path}: up to ${count(t.exams.get(d.id).perDay, 'new card')} a day, for the exam on ${longDay(d.examDate)}.`))]
         : h('p', {}, t.progress.size ? 'Nothing left to review today.' : 'No cards to study yet.'), held(t)),
     examsTogether(t.exams, new Map(decks.map(d => [d.id, d.path]))),
     decks.length > 1 && n > 0 && h('details', {}, h('summary', {}, 'Mix only some decks'), h('div', { className: 'pills', role: 'group', 'aria-label': 'Decks to mix' }, decks.map(d => h('button', { type: 'button', 'aria-pressed': 'false', onclick: e => {
@@ -93,12 +94,13 @@ const active = () => session && $('main').contains(session.box) ? session : null
 
 function draw(s) {
   const c = s.queue[0]; s.since = performance.now();
-  const close = h('a', { className: 'close', href: '#/', 'aria-label': 'End review' }, '✕');
+  const from = s.ids && !s.ids.includes('+') ? '/deck/' + s.ids : '/'; // a deck's own review ends where it began
+  const close = h('a', { className: 'close', href: '#' + from, 'aria-label': 'End review' }, '✕');
   if (!c) {
     if (s.done) auto();
     s.kit = null; s.box.classList.remove('typing');
     s.box.replaceChildren(close, h('div', { className: 'one' }, h('h1', {}, s.done ? 'Done for today' : 'Nothing to review'),
-      h('p', {}, s.done ? `You reviewed ${count(s.done, 'card')}.` : 'Nothing is due here today.'), held(s), h('div', { className: 'row' }, button('Back to Today', () => go('/'), true))));
+      h('p', {}, s.done ? `You reviewed ${count(s.done, 'card')}.` : 'Nothing is due here today.'), held(s), h('div', { className: 'row' }, button(from === '/' ? 'Back to Today' : 'Back to the deck', () => go(from), true))));
     return;
   }
   const total = s.done + s.queue.length, answer = s.way === 'type' ? answerTo(c, s.layouts) : null;
@@ -107,7 +109,7 @@ function draw(s) {
   const [front, back] = faces(c, s.layouts, s.open), w = waits(c.state, s.day);
   s.box.replaceChildren(h('div', { className: 'top' }, ...topOf(s, c, close, total)),
     h('div', { className: 'flash', 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, back, s.open && extras(c)),
-    s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, wait(w[g]))))))
+    s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, w[2] === w[4] ? `The last three all come back ${w[2] ? 'in ' + wait(w[2]) : 'today'}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' }, GRADES.map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, wait(w[g]))))))
       : h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Think of the answer first.'), button('Show answer', () => flip(s), true)));
 }
 const topOf = (s, c, close, total) => [close, h('div', {}, h('progress', { max: total, value: s.done, 'aria-label': 'Progress' }), h('p', { className: 'dim' }, `${s.done + 1} of ${total} · ${s.names.get(c.item.deck) || ''}`))];
