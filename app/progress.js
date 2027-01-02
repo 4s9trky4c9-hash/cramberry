@@ -44,7 +44,7 @@ export function nameOf(item, card, layouts) {
 }
 // One side of a card up close, with its picture.
 const side = ({ item, card }, which, text) => { const pics = (card[which] || []).map(id => item.fields[id]?.image).filter(Boolean); return h('div', { className: 'side1' }, pics.map(id => picture(id)), !(pics.length && /^\(picture/.test(text)) && h('p', {}, text)); };
-const answerOf = ({ item, card }) => card.blank ? item.fields.passage.parts.filter(p => p.blank === card.blank).map(p => p.text).join(' … ') : card.back.map(id => item.fields[id]?.text?.trim()).filter(Boolean).join('\n') || '(picture or sound)';
+export const answerOf = ({ item, card }) => card.blank ? item.fields.passage.parts.filter(p => p.blank === card.blank).map(p => p.text).join(' … ') : card.back.map(id => item.fields[id]?.text?.trim()).filter(Boolean).join('\n') || '(picture or sound)';
 
 // ---- Small pieces ----
 const part = (title, note, ...kids) => h('section', { className: 'part' }, h('h2', {}, title), note && h('p', { className: 'note' }, note), ...kids);

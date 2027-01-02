@@ -39,7 +39,7 @@ suite(__filename, async ({ browser, url, step }) => {
 
   // 6. The counter, and a reload in the middle.
   await A.evaluate(() => { addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); }); await A.open('study/l3'); await A.see('1 of 3'); await A.grade('Again'); await A.see('2 of 4'); await A.grade('Good'); await A.see('3 of 4');
-  await A.goto(url + '?again#/study/l3'); await A.load(); await A.see('3 of 4'); await A.grade('Good'); await A.see('4 of 4'); await A.grade('Good'); await A.see('You reviewed 3 cards.'); await A.until(async () => await S.local.get('reviewing') == null); step('"Again" moves the counter, and a reload carries on the same count');
+  await A.goto(url + '?again#/study/l3'); await A.load(); await A.see('3 of 4'); await A.grade('Good'); await A.see('4 of 4'); await A.grade('Good'); await A.see('You reviewed 3 cards.'); await A.until(async () => (await S.local.get('reviewing')).over === true); step('"Again" moves the counter, and a reload carries on the same count');
 
   // 7. Emptying a studied card.
   const one = await A.evaluate(async () => (await S.all('item'))[0].id), seen = () => A.evaluate(() => asked.length); let n = await seen(); await A.open('item/' + one); await A.fill('Back', ''); await A.evaluate(() => { say = false; }); await A.tap('Save'); await A.until(n => asked.length > n, n); assert(/You have studied this card/.test(await A.evaluate(() => asked.at(-1)))); await wait(150); assert(await A.evaluate(async id => (await S.find('item', id)).fields.back.text, one));
