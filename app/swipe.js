@@ -1,8 +1,11 @@
-// Lets a finger push a card aside. Touch only: a mouse or trackpad never moves it. Scrolling stays with the browser (touch-action in app.css).
+// Lets a finger push a card aside. Touch only: a mouse or trackpad never moves it.
+// A thumb moves in a slant or an arc, and a browser likes to take that for a scroll, which would end the swipe. So when the
+// whole card fits on the screen nothing scrolls at all, and on a taller one a slant counts as sideways and the scroll is called off.
 import { h, toast } from './ui.js';
 
 const EDGE = 24;      // a swipe from the very edge of the screen belongs to the phone: on an iPhone it goes back
-const START = 10;     // how far before it is clear which way the finger is going
+const START = 6;      // how far before it is clear which way the finger is going: sooner than a phone starts to scroll
+const SLANT = 0.6;    // sideways enough, next to up or down: up to about 60 degrees
 const FLICK = 0.5;    // pixels per millisecond
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -11,6 +14,9 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function swipeable(card, words, answer) {
   const tags = (words || []).map((w, i) => h('span', { className: 'tag ' + (i ? 'yes' : 'no'), 'aria-hidden': 'true' }, w)); card.append(...tags);
   let d = null, sent = false, moved = -1e9;
+  const fits = () => document.scrollingElement.scrollHeight <= innerHeight + 1;
+  // The browser asks for this before the finger lands. Pictures and turning the phone change it.
+  const watch = new ResizeObserver(() => { if (card.isConnected) card.classList.toggle('still', fits()); else watch.disconnect(); }); watch.observe(card);
   const place = (x, slow) => {
     card.style.transition = slow && !calm() ? 'transform .18s ease-out' : 'none';
     card.style.transform = x ? `translateX(${x}px)` + (calm() ? '' : ` rotate(${Math.max(-8, Math.min(8, x / 40))}deg)`) : '';
@@ -21,7 +27,7 @@ export function swipeable(card, words, answer) {
   const other = e => { if (d && e.pointerId !== d.id) stop(); }; // a second finger, anywhere
   card.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch' || !e.isPrimary || d || sent || e.clientX < EDGE || e.clientX > innerWidth - EDGE) return;
-    d = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, far: Math.min(120, card.offsetWidth * 0.3), path: [] };
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, still: fits(), far: Math.min(120, card.offsetWidth * 0.3), path: [] };
     addEventListener('pointerdown', other, true);
   });
   card.addEventListener('pointermove', e => {
@@ -29,12 +35,15 @@ export function swipeable(card, words, answer) {
     const x = e.clientX - d.x, y = e.clientY - d.y;
     if (!d.on) {
       if (Math.max(Math.abs(x), Math.abs(y)) < START) return;
-      if (Math.abs(x) <= Math.abs(y)) return stop();
+      // Up or down so far. With nothing to scroll it can still turn into a swipe.
+      if (Math.abs(x) < START || Math.abs(x) < Math.abs(y) * SLANT) return d.still || Math.abs(x) >= Math.abs(y) * SLANT ? undefined : stop();
       d.on = true; const top = card.getBoundingClientRect().top; for (const t of tags) t.style.top = Math.max(0, 80 - top) + 16 + 'px'; // in sight on a long card too
     }
     moved = performance.now(); d.path = [...d.path.filter(p => moved - p[1] < 100), [x, moved]];
     place(words ? x : x / 4); show(x);
   });
+  // Calls off the scroll that the browser would begin.
+  card.addEventListener('touchmove', e => { if (e.cancelable && e.touches.length === 1 && (sent || d && (d.still || d.on))) e.preventDefault(); }, { passive: false });
   card.addEventListener('pointercancel', e => { if (e.pointerId === d?.id) stop(); });
   card.addEventListener('pointerup', async e => {
     if (!d || e.pointerId !== d.id) return;
