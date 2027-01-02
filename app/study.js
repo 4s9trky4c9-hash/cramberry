@@ -134,7 +134,7 @@ function draw(s) {
   const [front, back] = faces(c, s.layouts, s.open), w = waitsWith(s.rules.get(c.item.deck)?.exam, c.id, c.state, s.day);
   const flash = h('div', { className: 'flash' + (touch() ? ' loose' : ''), 'aria-live': 'polite', onclick: s.open ? null : () => flip(s) }, front, hintPart(s, c), back, s.open && extras(c));
   s.box.replaceChildren(h('div', { className: 'top' }, ...barOf(s, c, close, total)),
-    touch() ? swipeable(flash, s.open && ends(s).map(x => x[1]), (right, gone) => s.queue[0] === c && mark(s, ends(s)[right ? 1 : 0][0], gone)) : flash,
+    touch() ? swipeable(flash, s.open && Object.fromEntries(Object.entries(ways(s)).map(([k, x]) => [k, x[1]])), (to, gone) => s.queue[0] === c && mark(s, ways(s)[to][0], gone)) : flash,
     s.open && touch() ? h('div', { className: 'foot' }, s.extra && h('p', { className: 'dim' }, 'Extra practice. It does not change when this card comes back.'), s.hinted === c.id && !s.extra && h('p', { className: 'dim' }, HINTED), sides(s, c, w))
       : s.open && s.extra ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, 'Extra practice. It does not change when this card comes back.'), h('div', { className: 'grades two' }, [[1, 'Missed it'], [3, 'Got it']].map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label)))))
       : s.open ? h('div', { className: 'foot' }, h('p', { className: 'dim' }, s.hinted === c.id ? HINTED : w[2] === w[4] ? `The last three all come back ${backIn(s, c, w[2]) === 'after exam' ? 'after the exam' : 'in ' + wait(w[2])}. Your choice still shapes the waits after that.` : 'How well did you know it?'), h('div', { className: 'grades' + (s.hinted === c.id ? ' two' : '') }, GRADES.filter(([g]) => g < 3 || s.hinted !== c.id).map(([g, label]) => h('button', { type: 'button', className: 'g' + g, onclick: act(() => grade(s, g)) }, h('strong', {}, label), h('span', {}, backIn(s, c, w[g]))))))
@@ -169,12 +169,13 @@ function drawAsk(s, close, total) {
     h('p', { className: 'dim' }, 'Next time it waits under the card until you ask for it. You can change it in Edit card.')));
 }
 
-// On a touch screen a card is pushed aside: left for not known, right for known. The line under it says so, and can be tapped instead. Between them is a lucky guess.
+// On a touch screen a card is pushed aside: left for not known, right for known, up for a lucky guess. The line under it says so, and can be tapped instead.
 const touch = () => matchMedia('(pointer: coarse)').matches;
 const SIDES = s => s.hinted && s.hinted === s.queue[0]?.id && !s.extra ? [[1, 'Didn\u2019t know'], [2, 'Guessed it']] : s.extra ? [[1, 'Missed it'], [3, 'Got it']] : [[1, 'Didn\u2019t know'], [2, 'Guessed it'], [3, 'Knew it']];
-const ends = s => [SIDES(s)[0], SIDES(s).at(-1)]; // what a swipe can say; a guess is a tap
+// What each way means: [grade, words]. Up is a lucky guess. Extra practice has none.
+const ways = s => ({ left: SIDES(s)[0], right: SIDES(s).at(-1), ...(!s.extra && { up: SIDES(s)[1] }) });
 const sides = (s, c, w) => h('div', { className: 'sides' }, SIDES(s).map(([g, label], i, all) => { const back = !s.extra && backIn(s, c, w[g]);
-  return h('button', { type: 'button', 'aria-label': label + (back ? ', ' + back : ''), onclick: act(() => mark(s, g)) }, h('strong', {}, g === 1 && '\u2190 ', label, i === all.length - 1 && ' \u2192'), back && h('span', {}, back)); }));
+  return h('button', { type: 'button', 'aria-label': label + (back ? ', ' + back : ''), onclick: act(() => mark(s, g)) }, h('strong', {}, g === 1 ? '\u2190 ' : i && i < all.length - 1 ? '\u2191 ' : '', label, i === all.length - 1 && ' \u2192'), back && h('span', {}, back)); }));
 // An answer given on a touch screen, with a way back. It is saved at once. Undo adds a change that says it should not count.
 async function mark(s, g, gone) {
   if (!s.open || s.busy) return false;
