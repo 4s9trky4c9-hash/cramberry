@@ -154,7 +154,7 @@ async function askFor(c, log) {
   const now = await S.find('item', c.item.id); return now && now.hint === undefined ? c : null;
 }
 function drawAsk(s, close, total) {
-  const c = s.asking, text = h('textarea', { rows: 2, maxLength: 1000 });
+  const c = s.asking, text = h('textarea', { rows: 2, maxLength: 1000, onfocus: () => $('toast').replaceChildren() }); // Undo steps aside for writing
   const put = async hint => {
     if (s.busy) return; s.busy = true;
     try { await S.save([{ type: 'item', ref: c.item.id, set: { hint } }]); } finally { s.busy = false; }
@@ -163,8 +163,10 @@ function drawAsk(s, close, total) {
   };
   s.kit = null; s.box.classList.remove('typing'); leave.dirty = () => active() === s && s.asking === c && !!text.value.trim();
   s.box.replaceChildren(h('div', { className: 'top' }, ...barOf(s, c, close, total).slice(0, 2)),
-    h('div', { className: 'flash ask' }, h('h1', {}, 'This one keeps slipping away'), ...faces(c, s.layouts, true).filter(Boolean), h('label', {}, 'A line to remember it by', text), h('p', { className: 'dim' }, 'Next time it waits under the card until you ask for it. You can change it in Edit card.')),
-    h('div', { className: 'foot' }, h('div', { className: 'asked' }, button('Skip', () => put('')), button('Save hint', () => { if (!text.value.trim()) throw new Error('Write a line first, or choose Skip'); return put(text.value.trim()); }, true))));
+    h('div', { className: 'flash ask' }, h('h1', {}, 'This one is tricky'), ...faces(c, s.layouts, true).filter(Boolean), h('label', {}, 'A line to remember it by', text),
+    // Right under the box, so that a phone's keyboard does not hide them.
+    h('div', { className: 'asked' }, button('Skip', () => put('')), button('Save hint', () => { if (!text.value.trim()) throw new Error('Write a line first, or choose Skip'); return put(text.value.trim()); }, true)),
+    h('p', { className: 'dim' }, 'Next time it waits under the card until you ask for it. You can change it in Edit card.')));
 }
 
 // On a touch screen a card is pushed aside: left for not known, right for known. The line under it says so, and can be tapped instead. Between them is a lucky guess.
